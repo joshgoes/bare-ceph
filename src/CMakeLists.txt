@@ -5,7 +5,6 @@ include(CheckLinkerFlag)
 # for erasure and compressor plugins
 set(CEPH_INSTALL_PKGLIBDIR ${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME})
 set(CEPH_INSTALL_FULL_PKGLIBDIR ${CMAKE_INSTALL_FULL_LIBDIR}/${PROJECT_NAME})
-# for mgr plugins
 set(CEPH_INSTALL_DATADIR ${CMAKE_INSTALL_FULL_DATADIR}/${PROJECT_NAME})
 # so libceph-common can be found
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
@@ -29,9 +28,6 @@ configure_file(${CMAKE_SOURCE_DIR}/src/init-ceph.in
 
 configure_file(ceph-post-file.in
   ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ceph-post-file @ONLY)
-
-configure_file(ceph-crash.in
-  ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ceph-crash @ONLY)
 
 if(WITH_LIBCEPHFS)
   configure_file(
@@ -580,11 +576,7 @@ set(libcommon_files
   mon/MonMap.cc
   mon/MonSub.cc
   mon/error_code.cc
-  mgr/DaemonHealthMetric.cc
-  mgr/MgrClient.cc
-  mon/MgrMap.cc
   mon/PGMap.cc
-  mgr/ServiceMap.cc
   osd/ECMsgTypes.cc
   osd/HitSet.cc
   osd/OSDMap.cc
@@ -810,9 +802,6 @@ if(NOT WITH_SYSTEM_ROCKSDB)
   build_rocksdb()
 endif(NOT WITH_SYSTEM_ROCKSDB)
 
-if(WITH_MGR)
-  add_subdirectory(mgr)
-endif()
 add_subdirectory(exporter)
 
 set(librados_config_srcs
@@ -828,17 +817,11 @@ if(NOT CEPH_BUILD_VIRTUALENV)
   set(CEPH_BUILD_VIRTUALENV ${CMAKE_BINARY_DIR})
 endif()
 
-option(WITH_CEPHADM "Flag to determine if cephadm should be built" ON)
 option(WITH_PYPKG "Build using PEP517 & PEP518 packaging when possible" OFF)
 
 if(NOT WIN32)
 add_subdirectory(pybind)
 add_subdirectory(ceph-volume)
-add_subdirectory(ceph-node-proxy)
-add_subdirectory(python-common)
-  if(WITH_CEPHADM)
-    add_subdirectory(cephadm)
-  endif()
 endif(NOT WIN32)
 
 # Monitor
@@ -961,7 +944,6 @@ endif()
 install(PROGRAMS
   ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ceph
   ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ceph-post-file
-  ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ceph-crash
   ceph-run
   ceph-clsinfo
   DESTINATION bin)
@@ -1280,7 +1262,6 @@ add_custom_target(vstart-base DEPENDS
     rados)
 foreach(dep
     cython_rados
-    ceph-mgr
     ceph-exporter)
   if(TARGET ${dep})
     add_dependencies(vstart-base ${dep})
@@ -1293,12 +1274,10 @@ foreach(dep
     cephfs
     cython_cephfs
     ceph-mds
-    mgr-dashboard-frontend-build
     radosgw
     radosgw-admin
     tracepoint_libraries
-    ceph-volume-venv-setup
-    cephadm)
+    ceph-volume-venv-setup)
   if(TARGET ${dep})
     add_dependencies(vstart ${dep})
   endif()
@@ -1372,7 +1351,6 @@ if(DOXYGEN_FOUND)
     log
     mds
     messages
-    mgr
     mon
     mount
     msg

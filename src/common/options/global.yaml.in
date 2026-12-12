@@ -41,7 +41,6 @@ options:
   - mon
   - mds
   - osd
-  - mgr
   flags:
   - startup
   with_legacy: true
@@ -61,7 +60,6 @@ options:
   - mon
   - mds
   - osd
-  - mgr
   flags:
   - startup
   with_legacy: true
@@ -107,7 +105,6 @@ options:
   - mon
   - mds
   - osd
-  - mgr
   flags:
   - startup
   with_legacy: true
@@ -122,7 +119,6 @@ options:
   - mon
   - mds
   - osd
-  - mgr
   see_also:
   - public_network
   flags:
@@ -153,7 +149,6 @@ options:
   - mon
   - mds
   - osd
-  - mgr
   see_also:
   - cluster_network
   flags:
@@ -201,13 +196,6 @@ options:
   - common
   see_also:
   - mon_host
-  flags:
-  - startup
-- name: container_image
-  type: str
-  level: basic
-  desc: Container image for core daemons, used by the cephadm orchestrator
-  default: docker.io/ceph/daemon-base:latest-master-devel
   flags:
   - startup
 - name: no_config_file
@@ -317,7 +305,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   see_also:
@@ -337,7 +324,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   see_also:
@@ -354,7 +340,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   see_also:
@@ -376,7 +361,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   see_also:
@@ -400,7 +384,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   flags:
@@ -416,7 +399,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   see_also:
@@ -445,7 +427,6 @@ options:
   - service
   services:
   - mon
-  - mgr
   - osd
   - mds
   flags:
@@ -704,7 +685,6 @@ options:
   - runtime
   with_legacy: true
   services:
-  - mgr
   - osd
   - mds
 - name: clog_to_syslog
@@ -718,7 +698,6 @@ options:
   with_legacy: true
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: clog_to_syslog_level
@@ -733,7 +712,6 @@ options:
   with_legacy: true
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: clog_to_syslog_facility
@@ -748,7 +726,6 @@ options:
   with_legacy: true
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: clog_to_graylog
@@ -760,7 +737,6 @@ options:
   - runtime
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: clog_to_graylog_host
@@ -775,7 +751,6 @@ options:
   with_legacy: true
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: clog_to_graylog_port
@@ -790,7 +765,6 @@ options:
   with_legacy: true
   services:
   - mon
-  - mgr
   - osd
   - mds
 - name: enable_experimental_unrecoverable_data_corrupting_features
@@ -1435,11 +1409,6 @@ options:
   level: dev
   default: false
   with_legacy: true
-- name: ms_blackhole_mgr
-  type: bool
-  level: dev
-  default: false
-  with_legacy: true
 - name: ms_blackhole_client
   type: bool
   level: dev
@@ -1793,7 +1762,6 @@ options:
   flags:
   - runtime
   services:
-  - mgr
   - mon
   min: 1
 - name: mon_osd_full_ratio
@@ -1911,7 +1879,6 @@ options:
     ``mon_warn_on_slow_ping_time`` milliseconds.  The default is 0 (disabled).
   default: 0
   services:
-  - mgr
   - osd
   see_also:
   - mon_warn_on_slow_ping_ratio
@@ -1923,7 +1890,6 @@ options:
     ``mon_warn_on_slow_ping_ratio`` of ``osd_heartbeat_grace``.
   default: 0.05
   services:
-  - mgr
   - osd
   see_also:
   - osd_heartbeat_grace
@@ -1962,13 +1928,6 @@ options:
   services:
   - mon
   with_legacy: true
-- name: mon_max_mgrmap_epochs
-  type: int
-  level: advanced
-  desc: Max number of MgrMaps to store
-  default: 500
-  services:
-  - mon
 - name: mon_max_nvmeof_epochs
   type: int
   level: advanced
@@ -7202,75 +7161,6 @@ options:
   desc: Should LTTng-UST tracepoints be enabled?
   default: false
   with_legacy: true
-- name: mgr_connect_retry_interval
-  type: float
-  level: dev
-  desc: Manager reconnect retry interval
-  default: 1
-  services:
-  - common
-- name: mgr_client_service_daemon_unregister_timeout
-  type: float
-  level: dev
-  desc: Time to wait during shutdown to deregister a service with the Manager
-  default: 1
-- name: mgr_enable_op_tracker
-  type: bool
-  level: advanced
-  desc: Enable / disable the Manager op tracker
-  default: true
-  with_legacy: true
-- name: mgr_map_cache_enabled
-  type: bool
-  level: dev
-  desc: Enable the Manager's map cache for API calls
-  default: true
-  services:
-  - mgr
-  flags:
-  - runtime
-- name: mgr_num_op_tracker_shard
-  type: uint
-  level: advanced
-  desc: The number of shards for Manager ops
-  default: 32
-  with_legacy: true
-- name: mgr_op_complaint_time
-  type: float
-  level: advanced
-  default: 30
-  desc: A Manager operation becomes complaint-worthy after the specified number of seconds have elapsed.
-  with_legacy: true
-- name: mgr_op_log_threshold
-  type: int
-  level: advanced
-  default: 5
-  fmt_desc: How many Manager op logs to display at once.
-  with_legacy: true
-- name: mgr_op_history_size
-  type: uint
-  level: advanced
-  default: 20
-  fmt_desc: The maximum number of completed Manager ops to track.
-  with_legacy: true
-- name: mgr_op_history_duration
-  type: uint
-  level: advanced
-  default: 600
-  desc: The oldest completed Manager operation to track.
-  with_legacy: true
-- name: mgr_op_history_slow_op_size
-  type: uint
-  level: advanced
-  default: 20
-  desc: Max number of slow Manager ops to track
-  with_legacy: true
-- name: mgr_op_history_slow_op_threshold
-  type: float
-  level: advanced
-  default: 10
-  desc: Duration of a Manager op to be considered as a historical slow op
-  with_legacy: true
 - name: throttler_perf_counter
   type: bool
   level: advanced
@@ -7316,20 +7206,6 @@ options:
     CRUSH rules or topolgy changes or performing large cluster expansions, a lower value
     can help avoid transitory nearfull or backfillfull ratio excursions.
   default: 0.05
-- name: device_failure_prediction_mode
-  type: str
-  level: basic
-  desc: Method used to predict device failures
-  long_desc: To disable prediction, use 'none',  'local' uses a prediction model that
-    runs inside the mgr daemon.  'cloud' will share metrics with a cloud service and
-    query the service for devicelife expectancy.
-  default: none
-  enum_values:
-  - none
-  - local
-  - cloud
-  flags:
-  - runtime
 - name: gss_ktab_client_file
   type: str
   level: advanced

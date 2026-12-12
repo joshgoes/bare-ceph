@@ -556,7 +556,7 @@ private:
     // no point to refreshing faster than the stats period
     struct timeval tval;
     tval.tv_sec = std::min<uint32_t>(
-      10, g_conf().get_val<int64_t>("mgr_stats_period"));
+      10, g_conf().get_val<int64_t>("osd_mon_report_interval"));
     tval.tv_usec = 0;
 
     select(STDIN_FILENO + 1, &fds, NULL, NULL, &tval);
@@ -630,7 +630,7 @@ int execute_iostat(const po::variables_map &vm,
   std::string pool_spec = format_pool_spec(pool, pool_namespace);
 
   // no point to refreshing faster than the stats period
-  auto delay = std::min<uint32_t>(10, g_conf().get_val<int64_t>("mgr_stats_period"));
+  auto delay = std::min<uint32_t>(10, g_conf().get_val<int64_t>("osd_mon_report_interval"));
 
   ImageStats image_stats;
   uint32_t count = 0;

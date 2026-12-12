@@ -28,8 +28,7 @@ RADOS::RADOS(boost::asio::io_context& ioctx,
   : Dispatcher(cct.get()),
     ioctx(ioctx),
     cct(cct),
-    monclient(cct.get(), ioctx),
-    mgrclient(cct.get(), nullptr, &monclient.monmap) {
+    monclient(cct.get(), ioctx) {
   auto err = monclient.build_initial_monmap();
   if (err < 0)
     throw std::system_error(ceph::to_error_code(err));
@@ -50,12 +49,10 @@ RADOS::RADOS(boost::asio::io_context& ioctx,
 
   objecter->set_balanced_budget();
   monclient.set_messenger(messenger.get());
-  mgrclient.set_messenger(messenger.get());
   objecter->init();
-  messenger->add_dispatcher_head(&mgrclient);
   messenger->add_dispatcher_tail(objecter.get());
   messenger->start();
-  monclient.set_want_keys(CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD | CEPH_ENTITY_TYPE_MGR);
+  monclient.set_want_keys(CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD);
   err = monclient.init();
   if (err) {
     throw boost::system::system_error(ceph::to_error_code(err));
@@ -65,16 +62,6 @@ RADOS::RADOS(boost::asio::io_context& ioctx,
     throw boost::system::system_error(ceph::to_error_code(err));
   }
   messenger->set_myname(entity_name_t::CLIENT(monclient.get_global_id()));
-  // Detect older cluster, put mgrclient into compatible mode
-  mgrclient.set_mgr_optional(
-      !get_required_monitor_features().contains_all(
-        ceph::features::mon::FEATURE_LUMINOUS));
-
-  // MgrClient needs this (it doesn't have MonClient reference itself)
-  monclient.sub_want("mgrmap", 0, 0);
-  monclient.renew_subs();
-
-  mgrclient.init();
   objecter->set_client_incarnation(0);
   objecter->start();
 
@@ -113,8 +100,7 @@ void RADOS::shutdown() {
     objecter->shutdown();
   }
 
-  // These shutdowns are idempotent
-  mgrclient.shutdown();
+  // This shutdown is idempotent
   monclient.shutdown();
 
   if (messenger) {

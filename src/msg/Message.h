@@ -230,29 +230,12 @@
 #define MSG_MON_HEALTH_CHECKS     0x608
 #define MSG_TIMECHECK2            0x609
 
-// *** ceph-mgr <-> OSD/MDS daemons ***
-#define MSG_MGR_OPEN              0x700
-#define MSG_MGR_CONFIGURE         0x701
-#define MSG_MGR_REPORT            0x702
-
-// *** ceph-mgr <-> ceph-mon ***
-#define MSG_MGR_BEACON            0x703
-
-// *** ceph-mon(MgrMonitor) -> OSD/MDS daemons ***
-#define MSG_MGR_MAP               0x704
-
-// *** ceph-mon(MgrMonitor) -> ceph-mgr
-#define MSG_MGR_DIGEST               0x705
-// *** cephmgr -> ceph-mon
-#define MSG_MON_MGR_REPORT        0x706
-#define MSG_SERVICE_MAP           0x707
-
-#define MSG_MGR_CLOSE             0x708
-#define MSG_MGR_COMMAND           0x709
-#define MSG_MGR_COMMAND_REPLY     0x70a
-
-// *** ceph-mgr <-> MON daemons ***
-#define MSG_MGR_UPDATE     0x70b
+// *** 0x700..0x70b retired (former ceph-mgr / ServiceMap messages removed in bare-ceph) ***
+// Do NOT reuse 0x700..0x70b for wire compatibility with upstream Ceph clients/daemons:
+//   0x700 MSG_MGR_OPEN, 0x701 MSG_MGR_CONFIGURE, 0x702 MSG_MGR_REPORT,
+//   0x703 MSG_MGR_BEACON, 0x704 MSG_MGR_MAP, 0x705 MSG_MGR_DIGEST,
+//   0x706 MSG_MON_MGR_REPORT, 0x707 MSG_SERVICE_MAP, 0x708 MSG_MGR_CLOSE,
+//   0x709 MSG_MGR_COMMAND, 0x70a MSG_MGR_COMMAND_REPLY, 0x70b MSG_MGR_UPDATE
 
 // *** nvmeof mon -> gw daemons ***
 #define MSG_MNVMEOF_GW_MAP        0x800

@@ -814,7 +814,6 @@ void ConfigMonitor::load_config()
   std::map<std::string,std::string> renamed_pacific = {
     { "mon_osd_blacklist_default_expire", "mon_osd_blocklist_default_expire" },
     { "mon_mds_blacklist_interval", "mon_mds_blocklist_interval" },
-    { "mon_mgr_blacklist_interval", "mon_mgr_blocklist_interval" },
     { "rbd_blacklist_on_break_lock", "rbd_blocklist_on_break_lock" },
     { "rbd_blacklist_expire_seconds", "rbd_blocklist_expire_seconds" },
     { "mds_session_blacklist_on_timeout", "mds_session_blocklist_on_timeout" },

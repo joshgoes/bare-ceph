@@ -30,8 +30,6 @@
 
 #include "mon/MonClient.h"
 
-#include "mgr/MgrClient.h"
-
 #include "osdc/Objecter.h"
 
 namespace boost::asio { class io_context; }
@@ -57,7 +55,6 @@ class RADOS : public Dispatcher {
   std::unique_ptr<Messenger> messenger;
 
   MonClient monclient;
-  MgrClient mgrclient;
 
   std::unique_ptr<Objecter> objecter;
   std::atomic<bool> finished = false;

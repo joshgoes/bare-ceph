@@ -173,10 +173,10 @@ TEST(md_config_t, set_val)
   // set_val should support SI conversion
   {
     auto expected = Option::size_t{512 << 20};
-    EXPECT_EQ(0, conf.set_val("mgr_osd_bytes", "512M", nullptr));
-    EXPECT_EQ(expected, conf.get_val<Option::size_t>("mgr_osd_bytes"));
-    EXPECT_EQ(-EINVAL, conf.set_val("mgr_osd_bytes", "512 bits", nullptr));
-    EXPECT_EQ(expected, conf.get_val<Option::size_t>("mgr_osd_bytes"));
+    EXPECT_EQ(0, conf.set_val("mon_client_bytes", "512M", nullptr));
+    EXPECT_EQ(expected, conf.get_val<Option::size_t>("mon_client_bytes"));
+    EXPECT_EQ(-EINVAL, conf.set_val("mon_client_bytes", "512 bits", nullptr));
+    EXPECT_EQ(expected, conf.get_val<Option::size_t>("mon_client_bytes"));
   }
   // set_val should support 1 days 2 hours 4 minutes
   {
@@ -186,11 +186,11 @@ TEST(md_config_t, set_val)
     auto expected = (duration_cast<seconds>(days_t{1}) +
                     duration_cast<seconds>(hours{2}) +
                     duration_cast<seconds>(minutes{4}));
-    EXPECT_EQ(0, conf.set_val("mgr_tick_period",
+    EXPECT_EQ(0, conf.set_val("mon_down_mkfs_grace",
                              "1 days 2 hours 4 minutes", nullptr));
-    EXPECT_EQ(expected.count(), conf.get_val<seconds>("mgr_tick_period").count());
-    EXPECT_EQ(-EINVAL, conf.set_val("mgr_tick_period", "21 centuries", nullptr));
-    EXPECT_EQ(expected.count(), conf.get_val<seconds>("mgr_tick_period").count());
+    EXPECT_EQ(expected.count(), conf.get_val<seconds>("mon_down_mkfs_grace").count());
+    EXPECT_EQ(-EINVAL, conf.set_val("mon_down_mkfs_grace", "21 centuries", nullptr));
+    EXPECT_EQ(expected.count(), conf.get_val<seconds>("mon_down_mkfs_grace").count());
   }
 
   using namespace std::chrono;
@@ -238,8 +238,8 @@ TEST(md_config_t, set_val)
 
   for (auto& i : good) {
     cout << "good: " << i.s << " -> " << i.r.count() << std::endl;
-    EXPECT_EQ(0, conf.set_val("mgr_tick_period", i.s, nullptr));
-    EXPECT_EQ(i.r.count(), conf.get_val<seconds>("mgr_tick_period").count());
+    EXPECT_EQ(0, conf.set_val("mon_down_mkfs_grace", i.s, nullptr));
+    EXPECT_EQ(i.r.count(), conf.get_val<seconds>("mon_down_mkfs_grace").count());
   }
 
   std::vector<std::string> bad = {
@@ -251,7 +251,7 @@ TEST(md_config_t, set_val)
   };
   for (auto& i : bad) {
     std::stringstream err;
-    EXPECT_EQ(-EINVAL, conf.set_val("mgr_tick_period", i, &err));
+    EXPECT_EQ(-EINVAL, conf.set_val("mon_down_mkfs_grace", i, &err));
     cout << "bad: " << i << " -> " << err.str() << std::endl;
   }
 

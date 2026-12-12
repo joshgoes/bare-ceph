@@ -156,7 +156,6 @@ TYPE(MonitorDBStoreStats)
 TYPE(ScrubResult)
 TYPE(mon_feature_t)
 TYPE_FEATUREFUL(DataStats)
-TYPE_FEATUREFUL(ProgressEvent)
 TYPE(FeatureMap)
 TYPE(PoolAvailability)
 

@@ -42,8 +42,7 @@ class CommandOp
   ceph::buffer::list   *outbl;
   std::string  *outs;
 
-  MessageRef get_message(const uuid_d &fsid,
-			 [[maybe_unused]] bool mgr=false) const
+  MessageRef get_message(const uuid_d &fsid) const
   {
     auto m = ceph::make_message<MCommand>(fsid);
     m->cmd = cmd;

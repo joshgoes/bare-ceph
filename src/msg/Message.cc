@@ -191,19 +191,6 @@
 #include "messages/MCacheExpire.h"
 #include "messages/MInodeFileCaps.h"
 
-#include "messages/MMgrBeacon.h"
-#include "messages/MMgrMap.h"
-#include "messages/MMgrDigest.h"
-#include "messages/MMgrReport.h"
-#include "messages/MMgrOpen.h"
-#include "messages/MMgrUpdate.h"
-#include "messages/MMgrClose.h"
-#include "messages/MMgrConfigure.h"
-#include "messages/MMonMgrReport.h"
-#include "messages/MMgrCommand.h"
-#include "messages/MMgrCommandReply.h"
-#include "messages/MServiceMap.h"
-
 #include "messages/MLock.h"
 
 #include "messages/MWatchNotify.h"
@@ -909,57 +896,9 @@ Message *decode_message(CephContext *cct,
     m = make_message<MMDSPing>();
     break;
 
-  case MSG_MGR_BEACON:
-    m = make_message<MMgrBeacon>();
-    break;
-
   case MSG_MNVMEOF_GW_BEACON:
     m = make_message<MNVMeofGwBeacon>();
   break;
-
-  case MSG_MON_MGR_REPORT:
-    m = make_message<MMonMgrReport>();
-    break;
-
-  case MSG_SERVICE_MAP:
-    m = make_message<MServiceMap>();
-    break;
-
-  case MSG_MGR_MAP:
-    m = make_message<MMgrMap>();
-    break;
-
-  case MSG_MGR_DIGEST:
-    m = make_message<MMgrDigest>();
-    break;
-
-  case MSG_MGR_COMMAND:
-    m = make_message<MMgrCommand>();
-    break;
-
-  case MSG_MGR_COMMAND_REPLY:
-    m = make_message<MMgrCommandReply>();
-    break;
-
-  case MSG_MGR_OPEN:
-    m = make_message<MMgrOpen>();
-    break;
-
-  case MSG_MGR_UPDATE:
-    m = make_message<MMgrUpdate>();
-    break;
-
-  case MSG_MGR_CLOSE:
-    m = make_message<MMgrClose>();
-    break;
-
-  case MSG_MGR_REPORT:
-    m = make_message<MMgrReport>();
-    break;
-
-  case MSG_MGR_CONFIGURE:
-    m = make_message<MMgrConfigure>();
-    break;
 
   case MSG_TIMECHECK:
     m = make_message<MTimeCheck>();

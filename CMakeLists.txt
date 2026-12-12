@@ -754,15 +754,6 @@ find_package(Python3 ${WITH_PYTHON3} EXACT REQUIRED
 if(Python3_VERSION VERSION_LESS 3.9)
   message(FATAL_ERROR "${Python3_VERSION} is not supported, please use Python 3.9 and up")
 endif()
-
-option(WITH_MGR "ceph-mgr is enabled" ON)
-if(WITH_MGR)
-  set(MGR_PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
-  set(MGR_PYTHON_LIBRARIES ${Python3_LIBRARIES})
-  set(MGR_PYTHON_VERSION_MAJOR ${Python3_VERSION_MAJOR})
-  set(MGR_PYTHON_VERSION_MINOR ${Python3_VERSION_MINOR})
-  # Boost dependency check deferred to Boost section
-endif(WITH_MGR)
 endif(NOT WIN32)
 
 option(WITH_THREAD_SAFE_RES_QUERY "res_query is thread safe" OFF)
@@ -921,10 +912,6 @@ set(BOOST_COMPONENTS
   iostreams context coroutine url)
 set(BOOST_HEADER_COMPONENTS container)
 
-if(WITH_MGR)
-  list(APPEND BOOST_COMPONENTS
-    python${MGR_PYTHON_VERSION_MAJOR}${MGR_PYTHON_VERSION_MINOR})
-endif()
 if(WITH_CRIMSON)
   list(APPEND BOOST_COMPONENTS timer)
 endif()
@@ -986,21 +973,6 @@ if(WITH_LIBURING AND CMAKE_SYSTEM_VERSION VERSION_GREATER_EQUAL "5.10")
     INTERFACE_LINK_LIBRARIES "Boost::headers;uring::uring")
 endif()
 
-# dashboard angular2 frontend
-option(WITH_MGR_DASHBOARD_FRONTEND "Build the mgr/dashboard frontend using `npm`" ON)
-CMAKE_DEPENDENT_OPTION(WITH_SYSTEM_NPM
-  "Assume that dashboard build tools already installed through packages" OFF
-  "WITH_MGR_DASHBOARD_FRONTEND" OFF)
-if(WITH_SYSTEM_NPM)
-  find_program(NPM_EXECUTABLE npm
-    REQUIRED)
-endif()
-set(DASHBOARD_FRONTEND_LANGS "ALL" CACHE STRING
-  "List of comma separated ceph-dashboard frontend languages to build. \
-  Use value `ALL` to build all languages")
-CMAKE_DEPENDENT_OPTION(WITH_MGR_ROOK_CLIENT "Enable the mgr's Rook support" ON
-  "WITH_MGR" OFF)
-
 include_directories(SYSTEM ${PROJECT_BINARY_DIR}/include)
 
 find_package(Threads REQUIRED)
@@ -1042,14 +1014,11 @@ if(LINUX)
   add_subdirectory(etc/sysctl)
 endif()
 
-option(WITH_GRAFANA "install grafana dashboards" OFF)
-add_subdirectory(monitoring/ceph-mixin)
-
 include(CTags)
 option(CTAG_EXCLUDES "Exclude files/directories when running ctag.")
 add_tags(ctags
   SRC_DIR src
   TAG_FILE tags
   EXCLUDE_OPTS ${CTAG_EXCLUDES}
-  EXCLUDES "*.js" "*.css" ".tox" "python-common/build")
+  EXCLUDES "*.js" "*.css" ".tox")
 add_custom_target(tags DEPENDS ctags)

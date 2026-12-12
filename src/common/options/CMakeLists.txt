@@ -73,21 +73,9 @@ if(FREEBSD)
   set(ms_bind_retry_delay 6)
 endif()
 
-set(mgr_disabled_modules "")
-if(WITH_MGR)
-  # https://tracker.ceph.com/issues/45147
-  if(Python3_VERSION VERSION_EQUAL 3.8)
-    set(mgr_disabled_modules "diskprediction_local")
-    message(STATUS "mgr module disabled for ${Python3_VERSION}: ${mgr_disabled_modules}")
-  endif()
-endif()
-
-set(mgr_subinterpreter_modules "")
-
 add_options(global)
 add_options(cephfs-mirror)
 add_options(crimson)
-add_options(mgr)
 add_options(mds)
 add_options(mds-client)
 add_options(mon)

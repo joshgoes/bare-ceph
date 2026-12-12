@@ -604,10 +604,6 @@ public:
       bool anon=false, bool not_local_dest=false) {
 	return connect_to(CEPH_ENTITY_TYPE_OSD, dest, anon, not_local_dest);
   }
-  ConnectionRef connect_to_mgr(const entity_addrvec_t& dest,
-      bool anon=false, bool not_local_dest=false) {
-	return connect_to(CEPH_ENTITY_TYPE_MGR, dest, anon, not_local_dest);
-  }
 
   /**
    * Get the Connection object associated with ourselves.

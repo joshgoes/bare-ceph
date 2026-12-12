@@ -77,10 +77,7 @@ TEST(LibRadosServicePP, Close) {
       sleep(3); // let it register
       cluster.shutdown();
     }
-    // mgr updates servicemap every tick
-    //sleep(g_conf().get_val<int64_t>("mgr_tick_period"));
-    std::this_thread::sleep_for(g_conf().get_val<std::chrono::seconds>(
-				  "mgr_tick_period"));
+    std::this_thread::sleep_for(std::chrono::seconds(2));
     // make sure we are deregistered
     {
       Rados cluster;

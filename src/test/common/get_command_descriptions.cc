@@ -68,14 +68,6 @@ static void all()
 #include <mon/MonCommands.h>
 #undef COMMAND
 #undef COMMAND_WITH_FLAG
-
-#define COMMAND(parsesig, helptext, modulename, req_perms)	\
-  {parsesig, helptext, modulename, req_perms, FLAG(MGR)},
-#define COMMAND_WITH_FLAG(parsesig, helptext, modulename, req_perms, flags) \
-  {parsesig, helptext, modulename, req_perms, flags | FLAG(MGR)},
-#include <mgr/MgrCommands.h>
- #undef COMMAND
-#undef COMMAND_WITH_FLAG
  };
 
   json_print(mon_commands);

@@ -48,13 +48,6 @@ options:
   level: advanced
   default: 64_K
   fmt_desc: The maximum number of placement groups per pool.
-- name: mon_mgr_digest_period
-  type: int
-  level: dev
-  desc: Period in seconds between Monitor-to-Manager health/status updates
-  default: 5
-  services:
-  - mon
 - name: mon_down_mkfs_grace
   type: secs
   level: advanced
@@ -82,14 +75,6 @@ options:
   - mon
   flags:
   - runtime
-- name: mon_mgr_beacon_grace
-  type: secs
-  level: advanced
-  desc: Period in seconds from the last beacon after which the Monitors will mark a
-    Manager daemon as failed
-  default: 30
-  services:
-  - mon
 - name: mon_nvmeofgw_beacon_grace
   type: secs
   level: advanced
@@ -162,32 +147,6 @@ options:
   level: advanced
   desc: Period in seconds from MonClient startup to ignore wrong maps from Monitor
   default: 15
-  services:
-  - mon
-- name: mon_mgr_inactive_grace
-  type: int
-  level: advanced
-  desc: Period in seconds after cluster creation during which cluster may have no
-    active Manager
-  long_desc: This grace period enables the cluster to come up cleanly without raising
-    spurious health check failures about Managers that aren't online yet
-  default: 1_min
-  services:
-  - mon
-- name: mon_mgr_mkfs_grace
-  type: int
-  level: advanced
-  desc: Period in seconds that the cluster may have no active Manager before this
-    is reported as an ERR rather than a WARN
-  default: 2_min
-  services:
-  - mon
-- name: mon_mgr_proxy_client_bytes_ratio
-  type: float
-  level: dev
-  desc: Ratio of mon_client_bytes that can be consumed by proxied Manager commands before
-    we error out to client
-  default: 0.3
   services:
   - mon
 - name: mon_cluster_log_to_stderr
@@ -983,17 +942,6 @@ options:
   min: 1_hr
   flags:
   - runtime
-- name: mon_mgr_blocklist_interval
-  type: float
-  level: dev
-  desc: Duration in seconds that blocklist entries for Manager daemons remain in the OSD
-    map
-  default: 1_day
-  services:
-  - mon
-  min: 1_hr
-  flags:
-  - runtime
 - name: mon_osd_laggy_halflife
   type: int
   level: advanced
@@ -1165,7 +1113,7 @@ options:
   desc: Raise REQUEST_SLOW health warning if OSD ops are slower than this age (seconds)
   default: 32
   services:
-  - mgr
+  - mon
   with_legacy: true
 - name: mon_osd_warn_num_repaired
   type: uint
@@ -1636,3 +1584,183 @@ options:
   - mon
   min: 0
   max: 1
+- name: mon_delta_reset_interval
+  type: float
+  level: advanced
+  desc: window duration for rate calculations in 'ceph status'
+  fmt_desc: Seconds of inactivity before we reset the PG delta to 0. We keep
+    track of the delta of the used space of each pool, so, for
+    example, it would be easier for us to understand the progress of
+    recovery or the performance of cache tier. But if there's no
+    activity reported for a certain pool, we just reset the history of
+    deltas of that pool.
+  default: 10
+  services:
+  - mon
+  with_legacy: true
+- name: mon_stat_smooth_intervals
+  type: uint
+  level: advanced
+  desc: number of PGMaps stats over which we calc the average read/write throughput
+    of the whole cluster
+  fmt_desc: Ceph will smooth statistics over the last ``N`` PG maps.
+  default: 6
+  services:
+  - mon
+  min: 1
+- name: mon_pool_quota_warn_threshold
+  type: int
+  level: advanced
+  desc: percent of quota at which to issue warnings
+  default: 0
+  services:
+  - mon
+- name: mon_pool_quota_crit_threshold
+  type: int
+  level: advanced
+  desc: percent of quota at which to issue errors
+  default: 0
+  services:
+  - mon
+- name: mon_cache_target_full_warn_ratio
+  type: float
+  level: advanced
+  desc: issue CACHE_POOL_NEAR_FULL health warning when cache pool utilization exceeds
+    this ratio of usable space
+  fmt_desc: Position between pool's ``cache_target_full`` and ``target_max_object``
+    where we start warning
+  default: 0.66
+  services:
+  - mon
+  flags:
+  - no_mon_update
+  - cluster_create
+  with_legacy: true
+- name: mon_pg_check_down_all_threshold
+  type: float
+  level: advanced
+  desc: threshold of down OSDs after which we check all PGs
+  fmt_desc: Percentage threshold of ``down`` OSDs above which we check all PGs
+    for stale ones.
+  default: 0.5
+  services:
+  - mon
+  with_legacy: true
+- name: mon_pg_stuck_threshold
+  type: int
+  level: advanced
+  desc: Seconds after which a PG is considered stuck (inactive, unclean, etc.).
+  long_desc: The number of seconds after which a PG can be considered stuck (for example
+    inactive, unclean, undersized, or stale). See doc/rados/operations/control.rst
+    under dump_stuck for more information.
+  default: 1_min
+  services:
+  - mon
+- name: mon_pg_warn_min_per_osd
+  type: uint
+  level: advanced
+  desc: minimal number of PGs per (in) OSD before we warn the admin
+  fmt_desc: Raise ``HEALTH_WARN`` if the average number
+    of PGs per ``in`` OSD is under this number. A non-positive number
+    disables this.
+  default: 0
+  services:
+  - mon
+- name: mon_pg_warn_max_object_skew
+  type: float
+  level: advanced
+  desc: max skew from average object count per PG
+  fmt_desc: Raise ``HEALTH_WARN`` if the average RADOS object count per PG
+    of any pool is greater than ``mon_pg_warn_max_object_skew`` times
+    the average RADOS object count per PG of all pools. Zero or a non-positive
+    number disables this. Note that this option applies to ``ceph-mon`` daemons.
+  default: 10
+  services:
+  - mon
+- name: mon_pg_warn_min_objects
+  type: int
+  level: advanced
+  desc: do not warn below this object count
+  fmt_desc: Do not warn if the total number of RADOS objects in cluster is below
+    this number
+  default: 10000
+  services:
+  - mon
+- name: mon_pg_warn_min_pool_objects
+  type: int
+  level: advanced
+  desc: do not warn on pools below this object count
+  fmt_desc: Do not warn on pools whose RADOS object count is below this number
+  default: 1000
+  services:
+  - mon
+- name: mon_warn_on_misplaced
+  type: bool
+  level: advanced
+  desc: Issue a health warning if there are misplaced objects
+  default: false
+  services:
+  - mon
+  with_legacy: true
+- name: mon_warn_on_pool_no_app
+  type: bool
+  level: dev
+  desc: issue POOL_APP_NOT_ENABLED health warning if pool has not application enabled
+  default: true
+  services:
+  - mon
+- name: mon_warn_on_pool_no_app_grace
+  type: secs
+  level: dev
+  desc: time after which POOL_APP_NOT_ENABLED health warning is issued
+  default: 5_min
+  services:
+  - mon
+  see_also:
+  - mon_warn_on_pool_no_app
+- name: mon_warn_on_too_few_osds
+  type: bool
+  level: advanced
+  desc: Issue a health warning if there are fewer OSDs than osd_pool_default_size
+  default: true
+  services:
+  - mon
+# min pgs per osd for reweight-by-pg command
+- name: mon_reweight_min_pgs_per_osd
+  type: uint
+  level: advanced
+  default: 10
+  services:
+  - mon
+  with_legacy: true
+# min bytes per osd for reweight-by-utilization command
+- name: mon_reweight_min_bytes_per_osd
+  type: size
+  level: advanced
+  default: 100_M
+  services:
+  - mon
+  with_legacy: true
+# max osds to change per reweight-by-* command
+- name: mon_reweight_max_osds
+  type: int
+  level: advanced
+  default: 4
+  services:
+  - mon
+  with_legacy: true
+- name: mon_reweight_max_change
+  type: float
+  level: advanced
+  default: 0.05
+  services:
+  - mon
+  with_legacy: true
+- name: mon_osd_err_op_age_ratio
+  type: float
+  level: advanced
+  desc: issue REQUEST_STUCK health error if OSD ops are slower than this age (seconds)
+  default: 128
+  services:
+  - mon
+  with_legacy: true

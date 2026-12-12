@@ -408,8 +408,7 @@ public:
   std::vector<std::string> get_tracked_keys() const noexcept override {
     return {
       "enable_experimental_unrecoverable_data_corrupting_features"s,
-      "crush_location"s,
-      "container_image"s  // just so we don't hear complaints about it!
+      "crush_location"s
     };
   }
 

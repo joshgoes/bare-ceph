@@ -67,9 +67,6 @@ if(NOT WIN32)
   add_subdirectory(libcephsqlite)
   add_subdirectory(client)
   add_subdirectory(mon)
-  if(WITH_MGR)
-    add_subdirectory(mgr)
-  endif()
   add_subdirectory(msgr)
   add_subdirectory(neorados)
   add_subdirectory(objectstore)
@@ -669,9 +666,6 @@ endif()
 if (WITH_CEPHFS)
   add_dependencies(tests ceph-mds cephfs-tool)
 endif()
-if(WITH_MGR)
-  add_dependencies(tests ceph-mgr)
-endif()
 if(WITH_RBD)
   add_dependencies(tests unittest_librbd rbd)
   if(FREEBSD)
@@ -714,12 +708,6 @@ add_ceph_test(run-cli-tests ${CMAKE_CURRENT_SOURCE_DIR}/run-cli-tests)
 #add_ceph_test(test_pidfile.sh ${CMAKE_CURRENT_SOURCE_DIR}/test_pidfile.sh)
 
 add_ceph_test(smoke.sh ${CMAKE_CURRENT_SOURCE_DIR}/smoke.sh)
-
-if(NOT WIN32)
-  # ceph-crash.in imports grp and pwd
-  add_ceph_test(test_ceph_crash.py
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_ceph_crash.py)
-endif()
 
 # unittest_admin_socket
 add_executable(unittest_admin_socket
