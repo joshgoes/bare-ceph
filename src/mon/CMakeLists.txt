@@ -8,8 +8,7 @@ set(lib_mon_srcs
   MDSMonitor.cc
   CommandHandler.cc
   FSCommands.cc
-  MgrMonitor.cc
-  MgrStatMonitor.cc
+  PGStatMonitor.cc
   Monitor.cc
   MonitorBackup.cc
   MonmapMonitor.cc
@@ -25,13 +24,7 @@ set(lib_mon_srcs
   NVMeofGwMon.cc
   NVMeofGwMap.cc
   ../mds/MDSAuthCaps.cc
-  ../mgr/mgr_commands.cc
-  ../osd/OSDCap.cc
-  ../mgr/MgrCap.cc)
-
-if(TARGET mgr_cap_obj)
-  list(APPEND lib_mon_srcs $<TARGET_OBJECTS:mgr_cap_obj>)
-endif()
+  ../osd/OSDCap.cc)
 
 if(HAVE_GSSAPI)
   list(APPEND lib_mon_srcs

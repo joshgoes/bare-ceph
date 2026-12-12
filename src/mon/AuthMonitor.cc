@@ -40,7 +40,6 @@
 #include "include/ceph_assert.h"
 
 #include "mds/MDSAuthCaps.h"
-#include "mgr/MgrCap.h"
 #include "osd/OSDCap.h"
 
 #include <string>
@@ -1514,9 +1513,7 @@ bool AuthMonitor::valid_caps(const string& entity, const string& caps,
     return true;
   }
 
-  if (entity == "mgr") {
-    return _was_parsing_fine<MgrCap>(entity, caps, out);
-  } else if (entity == "osd") {
+  if (entity == "osd") {
     return _was_parsing_fine<OSDCap>(entity, caps, out);
   } else if (entity == "mds") {
     return _was_parsing_fine<MDSAuthCaps>(entity, caps, out);

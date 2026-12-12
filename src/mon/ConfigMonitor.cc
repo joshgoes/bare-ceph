@@ -5,7 +5,6 @@
 #include "mon/Monitor.h"
 #include "mon/MonMap.h"
 #include "mon/KVMonitor.h"
-#include "mon/MgrMonitor.h"
 #include "mon/MonmapMonitor.h"
 #include "mon/OSDMonitor.h"
 #include "mon/Paxos.h"
@@ -203,9 +202,6 @@ bool ConfigMonitor::preprocess_command(MonOpRequestRef op)
     cmd_getval(cmdmap, "key", name);
     name = ConfFile::normalize_key_name(name);
     const Option *opt = g_conf().find_option(name);
-    if (!opt) {
-      opt = mon.mgrmon()->find_module_option(name);
-    }
     if (opt) {
       if (f) {
 	f->dump_object("option", *opt);
@@ -232,13 +228,6 @@ bool ConfigMonitor::preprocess_command(MonOpRequestRef op)
 	f->dump_string("option", i.name);
       } else {
 	ss << i.name << "\n";
-      }
-    }
-    for (auto& i : mon.mgrmon()->get_mgr_module_options()) {
-      if (f) {
-	f->dump_string("option", i.first);
-      } else {
-	ss << i.first << "\n";
       }
     }
     if (f) {
@@ -335,9 +324,6 @@ bool ConfigMonitor::preprocess_command(MonOpRequestRef op)
     if (cmd_getval(cmdmap, "key", name)) {
       name = ConfFile::normalize_key_name(name);
       const Option *opt = g_conf().find_option(name);
-      if (!opt) {
-	opt = mon.mgrmon()->find_module_option(name);
-      }
       if (!opt) {
         ss << "unrecognized key '" << name << "'";
 	err = -ENOENT;
@@ -562,9 +548,6 @@ bool ConfigMonitor::prepare_command(MonOpRequestRef op)
     if (prefix == "config set" && !force) {
       const Option *opt = g_conf().find_option(name);
       if (!opt) {
-	opt = mon.mgrmon()->find_module_option(name);
-      }
-      if (!opt) {
 	ss << "unrecognized config option '" << name << "'";
 	err = -EINVAL;
 	goto reply;
@@ -664,9 +647,6 @@ bool ConfigMonitor::prepare_command(MonOpRequestRef op)
 	}
 	// a known and worthy option?
 	const Option *o = g_conf().find_option(key);
-	if (!o) {
-	  o = mon.mgrmon()->find_module_option(key);
-	}
 	if (!o ||
 	    (o->flags & Option::FLAG_NO_MON_UPDATE) ||
 	    (o->flags & Option::FLAG_CLUSTER_CREATE)) {
@@ -876,11 +856,7 @@ void ConfigMonitor::load_config()
     int r = config_map.add_option(
       g_ceph_context, name, who, value,
       [&](const std::string& name) {
-	const Option *opt = g_conf().find_option(name);
-	if (!opt) {
-	  opt = mon.mgrmon()->find_module_option(name);
-	}
-	return opt;
+	return g_conf().find_option(name);
       });
     if (r == -EINVAL) {
       dout(10) << __func__ << " will clean up key " << key << dendl;

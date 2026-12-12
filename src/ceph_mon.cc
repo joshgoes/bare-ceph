@@ -603,7 +603,7 @@ int main(int argc, const char **argv)
     }
     ceph_assert(r == 0);
 
-    Monitor mon(g_ceph_context, g_conf()->name.get_id(), &store, 0, 0, &monmap);
+    Monitor mon(g_ceph_context, g_conf()->name.get_id(), &store, 0, &monmap);
     r = mon.mkfs(osdmapbl);
     if (r < 0) {
       derr << argv[0] << ": error creating monfs: " << cpp_strerror(r) << dendl;
@@ -914,16 +914,8 @@ int main(int argc, const char **argv)
 	  << " fsid " << monmap.get_fsid()
 	  << dendl;
 
-  Messenger *mgr_msgr = Messenger::create(g_ceph_context, public_msgr_type,
-					  entity_name_t::MON(rank), "mon-mgrc",
-					  Messenger::get_random_nonce());
-  if (!mgr_msgr) {
-    derr << "unable to create mgr_msgr" << dendl;
-    prefork.exit(1);
-  }
-
   mon = new Monitor(g_ceph_context, g_conf()->name.get_id(), &store,
-		    msgr, mgr_msgr, &monmap);
+		    msgr, &monmap);
 
   mon->orig_argc = argc;
   mon->orig_argv = argv;
@@ -967,7 +959,6 @@ int main(int argc, const char **argv)
   }
 
   msgr->start();
-  mgr_msgr->start();
 
   mon->set_mon_crush_location(crush_loc);
   mon->init();
@@ -980,7 +971,6 @@ int main(int argc, const char **argv)
     kill(getpid(), SIGTERM);
 
   msgr->wait();
-  mgr_msgr->wait();
 
   unregister_async_signal_handler(SIGHUP, handle_mon_signal);
   unregister_async_signal_handler(SIGINT, handle_mon_signal);
@@ -992,7 +982,6 @@ int main(int argc, const char **argv)
   store.close();
 
   delete msgr;
-  delete mgr_msgr;
 
   // cd on exit, so that gmon.out (if any) goes into a separate directory for each node.
   char s[20];

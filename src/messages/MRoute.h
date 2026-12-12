@@ -27,6 +27,7 @@ public:
   static constexpr int COMPAT_VERSION = 3;
 
   uint64_t session_mon_tid;
+  entity_inst_t dest;
   Message *msg;
   epoch_t send_osdmap_first;
   
@@ -37,6 +38,12 @@ public:
   MRoute(uint64_t t, Message *m)
     : Message{MSG_ROUTE, HEAD_VERSION, COMPAT_VERSION},
       session_mon_tid(t),
+      msg(m),
+      send_osdmap_first(0) {}
+  MRoute(const entity_inst_t& d, Message *m)
+    : Message{MSG_ROUTE, HEAD_VERSION, COMPAT_VERSION},
+      session_mon_tid(0),
+      dest(d),
       msg(m),
       send_osdmap_first(0) {}
 private:
@@ -50,8 +57,7 @@ public:
     auto p = payload.cbegin();
     using ceph::decode;
     decode(session_mon_tid, p);
-    entity_inst_t dest_unused;
-    decode(dest_unused, p);
+    decode(dest, p);
     bool m;
     decode(m, p);
     if (m)
@@ -61,8 +67,7 @@ public:
   void encode_payload(uint64_t features) override {
     using ceph::encode;
     encode(session_mon_tid, payload);
-    entity_inst_t dest_unused;
-    encode(dest_unused, payload, features);
+    encode(dest, payload, features);
     bool m = msg ? true : false;
     encode(m, payload);
     if (msg)

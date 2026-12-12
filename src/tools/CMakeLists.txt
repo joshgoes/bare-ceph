@@ -43,8 +43,7 @@ install(PROGRAMS
 endif(WITH_TESTS)
 
 add_executable(ceph-monstore-tool
-  ceph_monstore_tool.cc
-  ../mgr/mgr_commands.cc)
+  ceph_monstore_tool.cc)
 target_link_libraries(ceph-monstore-tool kv os global Boost::program_options)
 install(TARGETS ceph-monstore-tool DESTINATION bin)
 

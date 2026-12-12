@@ -141,3 +141,19 @@ add_executable(unittest_pool_create_params
   )
 add_ceph_unittest(unittest_pool_create_params)
 target_link_libraries(unittest_pool_create_params global)
+
+# unittest_pgstat_monitor
+add_executable(unittest_pgstat_monitor
+  test_pgstat_monitor.cc
+  $<TARGET_OBJECTS:unit-main>
+  )
+add_ceph_unittest(unittest_pgstat_monitor)
+target_link_libraries(unittest_pgstat_monitor mon global)
+
+# unittest_monstore_purge_mgr
+add_executable(unittest_monstore_purge_mgr
+  test_monstore_purge_mgr.cc
+  $<TARGET_OBJECTS:unit-main>
+  )
+add_ceph_unittest(unittest_monstore_purge_mgr)
+target_link_libraries(unittest_monstore_purge_mgr mon kv os global)

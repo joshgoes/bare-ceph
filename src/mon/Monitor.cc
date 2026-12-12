@@ -91,8 +91,8 @@
 #include "MonmapMonitor.h"
 #include "LogMonitor.h"
 #include "AuthMonitor.h"
-#include "MgrMonitor.h"
-#include "MgrStatMonitor.h"
+#include "PGStatMonitor.h"
+#include "LegacyMgrState.h"
 #include "ConfigMonitor.h"
 #include "KVMonitor.h"
 #include "NVMeofGwMon.h"
@@ -101,7 +101,6 @@
 #include "common/cmdparse.h"
 #include "include/ceph_assert.h"
 #include "include/compat.h"
-#include "mgr/DaemonHealthMetric.h"
 #include "perfglue/heap_profiler.h"
 
 #include "auth/none/AuthNoneClientHandler.h"
@@ -208,7 +207,7 @@ MonCommand mon_commands[] = {
 #undef COMMAND_WITH_FLAG
 
 Monitor::Monitor(CephContext* cct_, string nm, MonitorDBStore *s,
-		 Messenger *m, Messenger *mgr_m, MonMap *map) :
+		 Messenger *m, MonMap *map) :
   Dispatcher(cct_),
   KeyServer(cct, &keyring),
   AuthServer(cct_),
@@ -225,8 +224,6 @@ Monitor::Monitor(CephContext* cct_, string nm, MonitorDBStore *s,
   log_client(cct_, messenger, monmap, LogClient::FLAG_MON),
   auth_cluster_required(cct, cct->_conf.get_val<std::string>("auth_cluster_required")),
   auth_service_required(cct, cct->_conf.get_val<std::string>("auth_service_required")),
-  mgr_messenger(mgr_m),
-  mgr_client(cct_, mgr_m, monmap),
   gss_ktfile_client(cct->_conf.get_val<std::string>("gss_ktab_client_file")),
   store(s),
   
@@ -293,8 +290,7 @@ Monitor::Monitor(CephContext* cct_, string nm, MonitorDBStore *s,
   paxos_service[PAXOS_OSDMAP].reset(new OSDMonitor(cct, *this, *paxos, "osdmap"));
   paxos_service[PAXOS_LOG].reset(new LogMonitor(*this, *paxos, "logm"));
   paxos_service[PAXOS_AUTH].reset(new AuthMonitor(cct, *this, *paxos, "auth"));
-  paxos_service[PAXOS_MGR].reset(new MgrMonitor(*this, *paxos, "mgr"));
-  paxos_service[PAXOS_MGRSTAT].reset(new MgrStatMonitor(*this, *paxos, "mgrstat"));
+  paxos_service[PAXOS_PGSTAT].reset(new PGStatMonitor(*this, *paxos, "pgstat"));
   paxos_service[PAXOS_HEALTH].reset(new HealthMonitor(*this, *paxos, "health"));
   paxos_service[PAXOS_CONFIG].reset(new ConfigMonitor(*this, *paxos, "config"));
   paxos_service[PAXOS_KV].reset(new KVMonitor(*this, *paxos, "kv"));
@@ -1084,7 +1080,6 @@ int Monitor::preinit()
 
   messenger->set_auth_client(this);
   messenger->set_auth_server(this);
-  mgr_messenger->set_auth_client(this);
 
   auth_registry.refresh_config();
 
@@ -1124,12 +1119,6 @@ int Monitor::init()
   // i'm ready!
   messenger->add_dispatcher_tail(this);
 
-  // kickstart pet mgrclient
-  mgr_client.init();
-  mgr_messenger->add_dispatcher_tail(&mgr_client);
-  mgr_messenger->add_dispatcher_tail(this);  // for auth ms_* calls
-  mgrmon()->prime_mgr_client();
-
   state = STATE_PROBING;
 
   bootstrap();
@@ -1159,6 +1148,33 @@ void Monitor::init_paxos()
   }
 
   refresh_from_paxos(NULL);
+  check_legacy_mgr_state();
+}
+
+void Monitor::check_legacy_mgr_state()
+{
+  mon_legacy_mgr::LegacyMgrScanResult scan;
+  int r = mon_legacy_mgr::scan_legacy_mgr_state(*store, cct, &scan);
+  if (r < 0) {
+    derr << __func__ << " failed to scan monitor store for legacy mgr state: "
+         << cpp_strerror(r) << dendl;
+    return;
+  }
+  if (!scan.empty()) {
+    ostringstream ss;
+    ss << "Legacy upstream ceph-mgr/cephadm state detected in monitor store ("
+       << scan.prefix_key_counts.size() << " legacy prefixes with "
+       << scan.total_prefix_keys() << " keys, "
+       << scan.config_keys.size() << " mon_config_key entries, "
+       << scan.mgr_auth_entities.size() << " mgr auth entities). "
+       << "Leaving untouched for reversible rollback. When ready to permanently "
+       << "remove, stop monitors and run: "
+       << "ceph-monstore-tool <store-path> purge-mgr --yes-i-really-mean-it";
+    derr << ss.str() << dendl;
+    if (clog) {
+      clog->warn() << ss.str();
+    }
+  }
 }
 
 void Monitor::refresh_from_paxos(bool *need_bootstrap)
@@ -1246,8 +1262,6 @@ void Monitor::shutdown()
 
   elector.shutdown();
 
-  mgr_client.shutdown();
-
   lock.unlock();
   finisher.wait_for_empty();
   finisher.stop();
@@ -1276,7 +1290,6 @@ void Monitor::shutdown()
   // shutdown messenger before removing logger from perfcounter collection, 
   // otherwise _ms_dispatch() will try to update deleted logger
   messenger->shutdown();
-  mgr_messenger->shutdown();
 
   if (logger) {
     cct->get_perfcounters_collection()->remove(logger);
@@ -3270,15 +3283,7 @@ void Monitor::log_health(
 
 void Monitor::update_pending_metadata()
 {
-  Metadata metadata;
-  collect_metadata(&metadata);
-  size_t version_size = mon_metadata[rank]["ceph_version_short"].size();
-  const std::string current_version = mon_metadata[rank]["ceph_version_short"];
-  const std::string pending_version = metadata["ceph_version_short"];
-
-  if (current_version.compare(0, version_size, pending_version) != 0) {
-    mgr_client.update_daemon_metadata("mon", name, metadata);
-  }
+  // No ceph-mgr daemon to push pending metadata to in bare-ceph.
 }
 
 void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
@@ -3313,7 +3318,7 @@ void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
     osdmon()->osdmap.print_summary(f, cout, string(12, ' '));
     f->close_section();
     f->open_object_section("pgmap");
-    mgrstatmon()->print_summary(f, NULL);
+    pgstatmon()->print_summary(f, NULL);
     f->close_section();
     f->open_object_section("fsmap");
 
@@ -3324,17 +3329,6 @@ void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
     const FSMap *fsmapp = &fsmap_copy;
 
     fsmapp->print_summary(f, NULL);
-    f->close_section();
-    f->open_object_section("mgrmap");
-    mgrmon()->get_map().print_summary(f, nullptr);
-    f->close_section();
-
-    f->dump_object("servicemap", mgrstatmon()->get_service_map());
-
-    f->open_object_section("progress_events");
-    for (auto& i : mgrstatmon()->get_progress_events()) {
-      f->dump_object(i.first.c_str(), i.second);
-    }
     f->close_section();
 
     f->close_section();
@@ -3349,10 +3343,6 @@ void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
     ss << "\n \n  services:\n";
     {
       size_t maxlen = 3;
-      auto& service_map = mgrstatmon()->get_service_map();
-      for (auto& p : service_map.services) {
-	maxlen = std::max(maxlen, p.first.size());
-      }
       string spacing(maxlen - 3, ' ');
       const auto quorum_names = get_quorum_names();
       const auto mon_count = monmap->mon_info.size();
@@ -3371,11 +3361,6 @@ void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
 					     out_of_q.end(), std::string(", "));
       }
       ss << "\n";
-      if (mgrmon()->in_use()) {
-	ss << "    mgr: " << spacing;
-	mgrmon()->get_map().print_summary(nullptr, &ss);
-	ss << "\n";
-      }
 
       FSMap fsmap_copy = mdsmon()->get_fsmap();
       if (!fs_names.empty()) {
@@ -3392,42 +3377,11 @@ void Monitor::get_cluster_status(stringstream &ss, Formatter *f,
       ss << "    osd: " << spacing;
       osdmon()->osdmap.print_summary(NULL, ss, string(maxlen + 6, ' '));
       ss << "\n";
-      for (auto& p : service_map.services) {
-        const std::string &service = p.first;
-        // filter out normal ceph entity types
-        if (ServiceMap::is_normal_ceph_entity(service)) {
-          continue;
-        }
-	ss << "    " << p.first << ": " << string(maxlen - p.first.size(), ' ')
-	   << p.second.get_summary() << "\n";
-      }
-    }
-
-    if (auto& service_map = mgrstatmon()->get_service_map();
-        std::any_of(service_map.services.begin(),
-                    service_map.services.end(),
-                    [](auto& service) {
-                      return service.second.has_running_tasks();
-                    })) {
-      ss << "\n \n  task status:\n";
-      for (auto& [name, service] : service_map.services) {
-	ss << service.get_task_summary(name);
-      }
     }
 
     ss << "\n \n  data:\n";
     mdsmon()->print_fs_summary(ss);
-    mgrstatmon()->print_summary(NULL, &ss);
-
-    auto& pem = mgrstatmon()->get_progress_events();
-    if (!pem.empty()) {
-      ss << "\n \n  progress:\n";
-      for (auto& i : pem) {
-	if (i.second.add_to_ceph_s){
-	ss << "    " << i.second.message << "\n";
-	}
-      }
-    }
+    pgstatmon()->print_summary(NULL, &ss);
     ss << "\n ";
   }
 }
@@ -3513,21 +3467,6 @@ bool Monitor::is_keyring_required()
          auth_cluster_required.is_supported_auth(CEPH_AUTH_GSS)   || 
          auth_service_required.is_supported_auth(CEPH_AUTH_GSS);
 }
-
-struct C_MgrProxyCommand : public Context {
-  Monitor *mon;
-  MonOpRequestRef op;
-  uint64_t size;
-  bufferlist outbl;
-  string outs;
-  C_MgrProxyCommand(Monitor *mon, MonOpRequestRef op, uint64_t s)
-    : mon(mon), op(op), size(s) { }
-  void finish(int r) {
-    std::lock_guard l(mon->lock);
-    mon->mgr_proxy_bytes -= size;
-    mon->reply_command(op, r, outs, outbl, 0);
-  }
-};
 
 void Monitor::handle_tell_command(MonOpRequestRef op)
 {
@@ -3633,15 +3572,8 @@ void Monitor::handle_command(MonOpRequestRef op)
     bufferlist rdata;
     Formatter *f = Formatter::create("json");
 
-    std::vector<MonCommand> commands = static_cast<MgrMonitor*>(
-        paxos_service[PAXOS_MGR].get())->get_command_descs();
-
-    for (auto& c : leader_mon_commands) {
-      commands.push_back(c);
-    }
-
     auto features = m->get_connection()->get_features();
-    format_command_descriptions(commands, f, features, &rdata);
+    format_command_descriptions(leader_mon_commands, f, features, &rdata);
     delete f;
     reply_command(op, 0, "", rdata, 0);
     return;
@@ -3666,27 +3598,15 @@ void Monitor::handle_command(MonOpRequestRef op)
 
   // validate command is in leader map
 
-  const MonCommand *leader_cmd;
-  const auto& mgr_cmds = mgrmon()->get_command_descs();
-  const MonCommand *mgr_cmd = nullptr;
-  if (!mgr_cmds.empty()) {
-    mgr_cmd = _get_moncommand(prefix, mgr_cmds);
-  }
-  leader_cmd = _get_moncommand(prefix, leader_mon_commands);
+  const MonCommand *leader_cmd = _get_moncommand(prefix, leader_mon_commands);
   if (!leader_cmd) {
-    leader_cmd = mgr_cmd;
-    if (!leader_cmd) {
-      reply_command(op, -EINVAL, "command not known", 0);
-      return;
-    }
+    reply_command(op, -EINVAL, "command not known", 0);
+    return;
   }
   // validate command is in our map & matches, or forward if it is allowed
   const MonCommand *mon_cmd = _get_moncommand(
     prefix,
     get_local_commands(quorum_mon_features));
-  if (!mon_cmd) {
-    mon_cmd = mgr_cmd;
-  }
   if (!is_leader()) {
     if (!mon_cmd) {
       if (leader_cmd->is_noforward()) {
@@ -3795,29 +3715,6 @@ void Monitor::handle_command(MonOpRequestRef op)
     return;
   }
 
-  if (mon_cmd->is_mgr()) {
-    const auto& hdr = m->get_header();
-    uint64_t size = hdr.front_len + hdr.middle_len + hdr.data_len;
-    uint64_t max = g_conf().get_val<Option::size_t>("mon_client_bytes")
-                 * g_conf().get_val<double>("mon_mgr_proxy_client_bytes_ratio");
-    if (mgr_proxy_bytes + size > max) {
-      dout(10) << __func__ << " current mgr proxy bytes " << mgr_proxy_bytes
-	       << " + " << size << " > max " << max << dendl;
-      reply_command(op, -EAGAIN, "hit limit on proxied mgr commands", rdata, 0);
-      return;
-    }
-    mgr_proxy_bytes += size;
-    dout(10) << __func__ << " proxying mgr command (+" << size
-	     << " -> " << mgr_proxy_bytes << ")" << dendl;
-    C_MgrProxyCommand *fin = new C_MgrProxyCommand(this, op, size);
-    mgr_client.start_command(std::move(m->cmd),
-			     std::move(m->get_data()),
-			     &fin->outbl,
-			     &fin->outs,
-			     new C_OnFinisher(fin, &finisher));
-    return;
-  }
-
   if ((module == "mds" || module == "fs")  &&
       prefix != "fs authorize") {
     mdsmon()->dispatch(op);
@@ -3826,6 +3723,29 @@ void Monitor::handle_command(MonOpRequestRef op)
   if (prefix == "osd pool default set" || prefix == "osd pool default get") {
     // the pool creation defaults are configuration options
     configmon()->dispatch(op);
+    return;
+  }
+  if ((module == "pg" && prefix != "pg map" && prefix != "pg repeer") ||
+      prefix == "osd perf" ||
+      prefix == "osd df" ||
+      prefix == "osd blocked-by" ||
+      prefix == "osd pool stats" ||
+      prefix == "osd safe-to-destroy" ||
+      prefix == "osd ok-to-stop" ||
+      prefix == "osd ok-to-upgrade" ||
+      prefix == "osd test-reweight-by-utilization" ||
+      prefix == "osd test-reweight-by-pg" ||
+      prefix == "osd scrub" ||
+      prefix == "osd deep-scrub" ||
+      prefix == "osd repair" ||
+      prefix == "osd pool scrub" ||
+      prefix == "osd pool deep-scrub" ||
+      prefix == "osd pool repair" ||
+      prefix == "osd pool force-recovery" ||
+      prefix == "osd pool force-backfill" ||
+      prefix == "osd pool cancel-force-recovery" ||
+      prefix == "osd pool cancel-force-backfill") {
+    pgstatmon()->dispatch(op);
     return;
   }
   if ((module == "osd" ||
@@ -3872,10 +3792,6 @@ void Monitor::handle_command(MonOpRequestRef op)
     return;
   }
 
-  if (module == "mgr") {
-    mgrmon()->dispatch(op);
-    return;
-  }
   if (module == "nvme-gw"){
       nvmegwmon()->dispatch(op);
       return;
@@ -3969,11 +3885,11 @@ void Monitor::handle_command(MonOpRequestRef op)
       if (f)
         f->open_object_section("stats");
 
-      mgrstatmon()->dump_cluster_stats(&ds, f.get(), verbose);
+      pgstatmon()->dump_cluster_stats(&ds, f.get(), verbose);
       if (!f) {
 	ds << "\n \n";
       }
-      mgrstatmon()->dump_pool_stats(osdmon()->osdmap, &ds, f.get(), verbose);
+      pgstatmon()->dump_pool_stats(osdmon()->osdmap, &ds, f.get(), verbose);
 
       if (f) {
         f->close_section();
@@ -4020,7 +3936,7 @@ void Monitor::handle_command(MonOpRequestRef op)
     osdmon()->dump_info(f.get());
     mdsmon()->dump_info(f.get());
     authmon()->dump_info(f.get());
-    mgrstatmon()->dump_info(f.get());
+    pgstatmon()->dump_info(f.get());
     logmon()->dump_info(f.get());
 
     paxos->dump_info(f.get());
@@ -4035,7 +3951,7 @@ void Monitor::handle_command(MonOpRequestRef op)
   } else if (prefix == "osd last-stat-seq") {
     int64_t osd = 0;
     cmd_getval(cmdmap, "id", osd);
-    uint64_t seq = mgrstatmon()->get_last_osd_stat_seq(osd);
+    uint64_t seq = pgstatmon()->get_last_osd_stat_seq(osd);
     if (f) {
       f->dump_unsigned("seq", seq);
       f->flush(ds);
@@ -4055,7 +3971,6 @@ void Monitor::handle_command(MonOpRequestRef op)
       print_nodes(f.get(), ds);
       osdmon()->print_nodes(f.get());
       mdsmon()->print_nodes(f.get());
-      mgrmon()->print_nodes(f.get());
       f->close_section();
     } else if (node_type == "mon") {
       print_nodes(f.get(), ds);
@@ -4063,8 +3978,6 @@ void Monitor::handle_command(MonOpRequestRef op)
       osdmon()->print_nodes(f.get());
     } else if (node_type == "mds") {
       mdsmon()->print_nodes(f.get());
-    } else if (node_type == "mgr") {
-      mgrmon()->print_nodes(f.get());
     }
     f->flush(ds);
     rdata.append(ds);
@@ -4239,7 +4152,7 @@ void Monitor::handle_command(MonOpRequestRef op)
       f.reset(Formatter::create("json-pretty"));
     map<string,int> overall;
     f->open_object_section("version");
-    map<string,int> mon, mgr, osd, mds;
+    map<string,int> mon, osd, mds;
 
     count_metadata("ceph_version", &mon);
     f->open_object_section("mon");
@@ -4248,16 +4161,6 @@ void Monitor::handle_command(MonOpRequestRef op)
       overall[p.first] += p.second;
     }
     f->close_section();
-
-    mgrmon()->count_metadata("ceph_version", &mgr);
-    if (!mgr.empty()) {
-      f->open_object_section("mgr");
-      for (auto& p : mgr) {
-        f->dump_int(p.first.c_str(), p.second);
-        overall[p.first] += p.second;
-      }
-      f->close_section();
-    }
 
     osdmon()->count_metadata("ceph_version", &osd);
     if (!osd.empty()) {
@@ -4275,21 +4178,6 @@ void Monitor::handle_command(MonOpRequestRef op)
       for (auto& p : mds) {
         f->dump_int(p.first.c_str(), p.second);
         overall[p.first] += p.second;
-      }
-      f->close_section();
-    }
-
-    for (auto& p : mgrstatmon()->get_service_map().services) {
-      auto &service = p.first;
-      if (ServiceMap::is_normal_ceph_entity(service) || service == "nvmeof") {
-        continue;
-      }
-      f->open_object_section(service.c_str());
-      map<string,int> m;
-      p.second.count_metadata("ceph_version", &m);
-      for (auto& q : m) {
-	f->dump_int(q.first.c_str(), q.second);
-	overall[q.first] += q.second;
       }
       f->close_section();
     }
@@ -4559,6 +4447,21 @@ void Monitor::handle_route(MonOpRequestRef op)
   
   // look it up
   if (!m->session_mon_tid) {
+    if (m->msg && m->dest.name.is_osd()) {
+      auto range = session_map.by_osd.equal_range(m->dest.name.num());
+      for (auto it = range.first; it != range.second; ++it) {
+        MonSession *s = it->second;
+        if (!s->closed && s->con) {
+          m->msg->clear_payload();
+          s->con->send_message(m->msg);
+          m->msg = nullptr;
+          return;
+        }
+      }
+      dout(10) << " routed osd message for " << m->dest.name
+               << " but no open local session" << dendl;
+      return;
+    }
     dout(10) << " not a routed request, ignoring" << dendl;
     return;
   }
@@ -4582,6 +4485,25 @@ void Monitor::handle_route(MonOpRequestRef op)
   ceph_assert(rr->tid == m->session_mon_tid && rr->session->routed_request_tids.count(m->session_mon_tid));
   routed_requests.erase(found);
   rr->session->routed_request_tids.erase(m->session_mon_tid);
+}
+
+bool Monitor::send_to_osd(int osd, Message *m, int hint_mon_rank)
+{
+  auto range = session_map.by_osd.equal_range(osd);
+  for (auto it = range.first; it != range.second; ++it) {
+    MonSession *s = it->second;
+    if (!s->closed && s->con) {
+      s->con->send_message(m);
+      return true;
+    }
+  }
+  if (hint_mon_rank >= 0 && hint_mon_rank != rank && quorum.count(hint_mon_rank)) {
+    entity_inst_t dest(entity_name_t::OSD(osd), entity_addr_t());
+    send_mon_message(new MRoute(dest, m), hint_mon_rank);
+    return true;
+  }
+  m->put();
+  return false;
 }
 
 void Monitor::resend_routed_requests()
@@ -4929,21 +4851,15 @@ void Monitor::dispatch_op(MonOpRequestRef op)
       paxos_service[PAXOS_MDSMAP]->dispatch(op);
       return;
 
-    // Mgrs
-    case MSG_MGR_BEACON:
-      paxos_service[PAXOS_MGR]->dispatch(op);
-      return;
-
     case MSG_MNVMEOF_GW_BEACON:
        paxos_service[PAXOS_NVMEGW]->dispatch(op);
        return;
 
-
-    // MgrStat
-    case MSG_MON_MGR_REPORT:
+    // PGStat
+    case MSG_PGSTATS:
     case CEPH_MSG_STATFS:
     case MSG_GETPOOLSTATS:
-      paxos_service[PAXOS_MGRSTAT]->dispatch(op);
+      paxos_service[PAXOS_PGSTAT]->dispatch(op);
       return;
 
       // log
@@ -5639,10 +5555,6 @@ void Monitor::handle_subscribe(MonOpRequestRef op)
       monmon()->check_sub(s->sub_map[p->first]);
     } else if (logmon()->sub_name_to_id(p->first) >= 0) {
       logmon()->check_sub(s->sub_map[p->first]);
-    } else if (p->first == "mgrmap" || p->first == "mgrdigest") {
-      mgrmon()->check_sub(s->sub_map[p->first]);
-    } else if (p->first == "servicemap") {
-      mgrstatmon()->check_sub(s->sub_map[p->first]);
     } else if (p->first == "config") {
       configmon()->check_sub(s);
     } else if (p->first.starts_with("kv:")) {
@@ -5817,8 +5729,6 @@ void Monitor::get_all_versions(std::map<string, list<string> > &versions)
   get_versions(versions);
   // osd
   osdmon()->get_versions(versions);
-  // mgr
-  mgrmon()->get_versions(versions);
   // mds
   mdsmon()->get_versions(versions);
   dout(20) << __func__ << " all versions=" << versions << dendl;
@@ -6286,47 +6196,7 @@ void Monitor::tick()
   backup_manager->tick();
 
   g_ceph_context->check_debug_level_guard();
-  mgr_client.update_daemon_health(get_health_metrics());
   new_tick();
-}
-
-vector<DaemonHealthMetric> Monitor::get_health_metrics() 
-{
-  vector<DaemonHealthMetric> metrics;
-
-  utime_t oldest_secs;
-  const utime_t now = ceph_clock_now();
-  auto too_old = now;
-  too_old -= g_conf().get_val<std::chrono::seconds>("mon_op_complaint_time").count();
-  int slow = 0;
-  TrackedOpRef oldest_op;
-  auto count_slow_ops = [&](TrackedOp& op) {
-    if (op.get_initiated() < too_old) {
-      slow++;
-      if (!oldest_op || op.get_initiated() < oldest_op->get_initiated()) {
-	oldest_op = &op;
-      }
-      return true;
-    } else {
-      return false;
-    }
-  };
-  if (op_tracker.visit_ops_in_flight(&oldest_secs, count_slow_ops)) {
-    if (slow) {
-      derr << __func__ << " reporting " << slow << " slow ops, oldest is "
-	   << oldest_op->get_desc() << dendl;
-    }
-    metrics.emplace_back(daemon_metric::SLOW_OPS, slow, oldest_secs);
-  } else {
-    metrics.emplace_back(daemon_metric::SLOW_OPS, 0, 0);
-  }
-  {
-    auto threshold = g_conf().get_val<int64_t>("high_debug_level_threshold");
-    auto [count, max_level] = DebugLevelGuard::count_elevated(
-      g_conf()->subsys, threshold);
-    metrics.emplace_back(daemon_metric::HIGH_DEBUG_LEVEL, count, max_level);
-  }
-  return metrics;
 }
 
 bool Monitor::is_mon_down() const {

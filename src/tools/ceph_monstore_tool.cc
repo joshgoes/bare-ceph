@@ -27,13 +27,12 @@
 #include "common/JSONFormatter.h"
 #include "include/scope_guard.h"
 #include "include/stringify.h"
-#include "mgr/mgr_commands.h"
 #include "mon/AuthMonitor.h"
+#include "mon/LegacyMgrState.h"
 #include "mon/MonitorDBStore.h"
 #include "mon/Paxos.h"
 #include "mon/MonMap.h"
 #include "mds/FSMap.h"
-#include "mon/MgrMap.h"
 #include "osd/OSDMap.h"
 #include "crush/CrushCompiler.h"
 #include "mon/CreatingPGs.h"
@@ -209,8 +208,6 @@ void usage(const char *n, po::options_description &d)
   << "                                  (default: last committed)\n"
   << "  get mdsmap [-- options]         get mdsmap (version VER if specified)\n"
   << "                                  (default: last committed)\n"
-  << "  get mgr [-- options]            get mgr map (version VER if specified)\n"
-  << "                                  (default: last committed)\n"
   << "  get crushmap [-- options]       get crushmap (version VER if specified)\n"
   << "                                  (default: last committed)\n"
   << "  get-key PREFIX KEY [-- options] get key\n"
@@ -231,6 +228,8 @@ void usage(const char *n, po::options_description &d)
   << "                                  (rewrite-crush -- --help for more info)\n"
   << "  rebuild                         rebuild store\n"
   << "                                  (rebuild -- --help for more info)\n"
+  << "  purge-mgr [--dry-run] [--yes-i-really-mean-it]\n"
+  << "                                  permanently remove legacy ceph-mgr/cephadm state\n"
   << std::endl;
   std::cerr << d << std::endl;
   std::cerr
@@ -628,39 +627,6 @@ static int update_creating_pgs(MonitorDBStore& st)
   return 0;
 }
 
-// rebuild
-//  - mgr
-//  - mgr_command_desc
-static int update_mgrmap(MonitorDBStore& st)
-{
-  auto t = make_shared<MonitorDBStore::Transaction>();
-
-  {
-    MgrMap map;
-    // mgr expects epoch > 1
-    map.epoch++;
-    auto initial_modules =
-      get_str_vec(g_ceph_context->_conf.get_val<string>("mgr_initial_modules"));
-    copy(begin(initial_modules),
-	 end(initial_modules),
-	 inserter(map.modules, end(map.modules)));
-    bufferlist bl;
-    map.encode(bl, CEPH_FEATURES_ALL);
-    t->put("mgr", map.epoch, bl);
-    t->put("mgr", "last_committed", map.epoch);
-  }
-  {
-    auto mgr_command_descs = mgr_commands;
-    for (auto& c : mgr_command_descs) {
-      c.set_flag(MonCommand::FLAG_MGR);
-    }
-    bufferlist bl;
-    encode(mgr_command_descs, bl);
-    t->put("mgr_command_descs", "", bl);
-  }
-  return st.apply_transaction(t);
-}
-
 static int update_paxos(MonitorDBStore& st)
 {
   const string prefix("paxos");
@@ -688,8 +654,7 @@ static int update_paxos(MonitorDBStore& st)
   bufferlist pending_proposal;
   {
     MonitorDBStore::Transaction t;
-    vector<string> prefixes = {"auth", "osdmap",
-			       "mgr", "mgr_command_desc"};
+    vector<string> prefixes = {"auth", "osdmap"};
     for (const auto& prefix : prefixes) {
       for (auto i = st.get_iterator(prefix); i->valid(); i->next()) {
 	auto key = i->raw_key();
@@ -739,9 +704,6 @@ int rebuild_monstore(const char* progname,
   if ((r = update_creating_pgs(st))) {
     return r;
   }
-  if ((r = update_mgrmap(st))) {
-    return r;
-  }
   if ((r = update_paxos(st))) {
     return r;
   }
@@ -751,6 +713,71 @@ int rebuild_monstore(const char* progname,
   if ((r = update_monitor(st))) {
     return r;
   }
+  return 0;
+}
+
+static int purge_mgr(const char* progname,
+                     vector<string>& subcmds,
+                     MonitorDBStore& st)
+{
+  po::options_description op_desc("Allowed 'purge-mgr' options");
+  op_desc.add_options()
+    ("help,h", "produce this help message")
+    ("dry-run", "scan and report legacy mgr/cephadm state without modifying the store")
+    ("yes-i-really-mean-it", "permanently remove all legacy mgr/cephadm state from the monitor store");
+
+  po::variables_map op_vm;
+  int r = parse_cmd_args(&op_desc, nullptr, nullptr, subcmds, &op_vm);
+  if (r < 0) {
+    return -r;
+  }
+  if (op_vm.count("help")) {
+    usage(progname, op_desc);
+    return 0;
+  }
+
+  bool dry_run = op_vm.count("dry-run") > 0;
+  bool force = op_vm.count("yes-i-really-mean-it") > 0;
+
+  if (!dry_run && !force) {
+    std::cerr << "WARNING: purge-mgr permanently removes legacy ceph-mgr and cephadm state\n"
+              << "(RocksDB prefixes mgr/mgr_metadata/mgr_command_descs/mgrstat, mon_config_key\n"
+              << "mgr/* and config/mgr/* entries, and mgr.* auth entities). After running this,\n"
+              << "reverting the store back to upstream Ceph with ceph-mgr is no longer possible.\n"
+              << "Pass --dry-run to preview what would be removed, or --yes-i-really-mean-it\n"
+              << "to permanently purge the store." << std::endl;
+    return EINVAL;
+  }
+
+  mon_legacy_mgr::LegacyMgrScanResult result;
+  r = mon_legacy_mgr::purge_legacy_mgr_state(
+    st, g_ceph_context, dry_run, &result, &std::cerr);
+  if (r < 0) {
+    return -r;
+  }
+
+  if (result.empty()) {
+    std::cout << (dry_run ? "[DRY-RUN] " : "")
+              << "No legacy mgr/cephadm state found." << std::endl;
+    return 0;
+  }
+
+  std::cout << (dry_run ? "[DRY-RUN] Legacy mgr/cephadm state found:"
+                        : "Purged legacy mgr/cephadm state:") << "\n";
+  std::cout << "  Legacy prefixes (" << result.prefix_key_counts.size()
+            << " prefixes, " << result.total_prefix_keys() << " keys):\n";
+  for (const auto& [pfx, count] : result.prefix_key_counts) {
+    std::cout << "    " << pfx << ": " << count << " keys\n";
+  }
+  std::cout << "  Legacy mon_config_key entries (" << result.config_keys.size() << "):\n";
+  for (const auto& key : result.config_keys) {
+    std::cout << "    " << key << "\n";
+  }
+  std::cout << "  Legacy auth mgr.* entities (" << result.mgr_auth_entities.size() << "):\n";
+  for (const auto& entity : result.mgr_auth_entities) {
+    std::cout << "    " << entity.to_str() << "\n";
+  }
+  std::cout << std::flush;
   return 0;
 }
 
@@ -832,6 +859,18 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (cmd == "purge-mgr") {
+    auto it = ceph_option_strings.begin();
+    while (it != ceph_option_strings.end()) {
+      if (*it == "--dry-run" || *it == "--yes-i-really-mean-it") {
+        subcmds.push_back(*it);
+        it = ceph_option_strings.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+
   vector<const char *> ceph_options;
   ceph_options.reserve(ceph_option_strings.size());
   for (vector<string>::iterator i = ceph_option_strings.begin();
@@ -846,6 +885,15 @@ int main(int argc, char **argv) {
     CINIT_FLAG_NO_MON_CONFIG);
   common_init_finish(g_ceph_context);
   cct->_conf.apply_changes(nullptr);
+
+  if (cmd == "purge-mgr" && !ceph_options.empty()) {
+    std::cerr << "error: unrecognized option(s) for purge-mgr:";
+    for (const char* opt : ceph_options) {
+      std::cerr << " " << opt;
+    }
+    std::cerr << std::endl;
+    return EINVAL;
+  }
 
   // this is where we'll write *whatever*, on a per-command basis.
   // not all commands require some place to write their things.
@@ -970,13 +1018,6 @@ int main(int argc, char **argv) {
           FSMap fs_map;
           fs_map.decode(bl);
           fs_map.print(ss);
-        } else if (map_type == "mgr") {
-          MgrMap mgr_map;
-          auto p = bl.cbegin();
-          mgr_map.decode(p);
-          JSONFormatter f;
-          f.dump_object("mgrmap", mgr_map);
-          f.flush(ss);
         } else if (map_type == "crushmap") {
           CrushWrapper cw;
           auto it = bl.cbegin();
@@ -986,7 +1027,7 @@ int main(int argc, char **argv) {
         } else {
           std::cerr << "This type of readable map does not exist: " << map_type
                     << std::endl << "You can only specify[osdmap|monmap|mdsmap"
-                    "|crushmap|mgr]" << std::endl;
+                    "|crushmap]" << std::endl;
         }
       } catch (const buffer::error &err) {
         std::cerr << "Could not decode for human readable output (you may still"
@@ -1414,6 +1455,8 @@ int main(int argc, char **argv) {
     err = rewrite_crush(argv[0], subcmds, st);
   } else if (cmd == "rebuild") {
     err = rebuild_monstore(argv[0], subcmds, st);
+  } else if (cmd == "purge-mgr") {
+    return purge_mgr(argv[0], subcmds, st);
   } else if (cmd == "remove-key") {
     string prefix, key;
     // No visible options for this command

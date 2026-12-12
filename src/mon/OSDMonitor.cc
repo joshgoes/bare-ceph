@@ -30,7 +30,7 @@
 #include "mon/MonMap.h"
 #include "mon/MonmapMonitor.h"
 #include "mon/MDSMonitor.h"
-#include "mon/MgrStatMonitor.h"
+#include "mon/PGStatMonitor.h"
 #include "mon/AuthMonitor.h"
 #include "mon/ConfigMonitor.h"
 #include "mon/KVMonitor.h"
@@ -1030,6 +1030,9 @@ void OSDMonitor::update_from_paxos(bool *need_bootstrap)
     }
   } else {
     mon.try_disable_stretch_mode();
+  }
+  if (mon.pgstatmon()) {
+    mon.pgstatmon()->notify_osdmap(osdmap);
   }
 }
 
@@ -7321,7 +7324,7 @@ bool OSDMonitor::preprocess_command(MonOpRequestRef op)
       goto reply;
     }
     const pg_pool_t *p = osdmap.get_pg_pool(poolid);
-    const pool_stat_t* pstat = mon.mgrstatmon()->get_pool_stat(poolid);
+    const pool_stat_t* pstat = mon.pgstatmon()->get_pool_stat(poolid);
     if (!pstat) {
       ss << "no stats for pool '" << pool_name << "'";
       r = -ENOENT;
@@ -7962,7 +7965,7 @@ void OSDMonitor::insert_purged_snap_update(
 
 bool OSDMonitor::try_prune_purged_snaps()
 {
-  if (!mon.mgrstatmon()->is_readable()) {
+  if (!mon.pgstatmon()->is_readable()) {
     return false;
   }
   if (!pending_inc.new_purged_snaps.empty()) {
@@ -7977,7 +7980,7 @@ bool OSDMonitor::try_prune_purged_snaps()
   dout(10) << __func__ << " max_prune " << max_prune << dendl;
 
   unsigned actually_pruned = 0;
-  auto& purged_snaps = mon.mgrstatmon()->get_digest().purged_snaps;
+  auto& purged_snaps = mon.pgstatmon()->get_digest().purged_snaps;
   for (auto& p : osdmap.get_pools()) {
     auto q = purged_snaps.find(p.first);
     if (q == purged_snaps.end()) {
@@ -8041,14 +8044,14 @@ bool OSDMonitor::try_prune_purged_snaps()
 
 bool OSDMonitor::update_pools_status()
 {
-  if (!mon.mgrstatmon()->is_readable())
+  if (!mon.pgstatmon()->is_readable())
     return false;
 
   bool ret = false;
 
   auto& pools = osdmap.get_pools();
   for (auto it = pools.begin(); it != pools.end(); ++it) {
-    const pool_stat_t *pstat = mon.mgrstatmon()->get_pool_stat(it->first);
+    const pool_stat_t *pstat = mon.pgstatmon()->get_pool_stat(it->first);
     if (!pstat)
       continue;
     const object_stat_sum_t& sum = pstat->stats.sum;
@@ -15897,6 +15900,64 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
 	op,
 	new Monitor::C_Command(mon, op, 0, rs, rdata, get_last_committed() + 1));
     return true;
+  } else if (prefix == "osd reweight-by-utilization" ||
+             prefix == "osd reweight-by-pg") {
+    bool by_pg = (prefix == "osd reweight-by-pg");
+    int64_t oload = cmd_getval_or<int64_t>(cmdmap, "oload", 120);
+    std::set<int64_t> pools;
+    std::vector<string> poolnames;
+    cmd_getval(cmdmap, "pools", poolnames);
+    for (const auto& poolname : poolnames) {
+      int64_t pool = osdmap.lookup_pg_pool_name(poolname);
+      if (pool < 0) {
+        ss << "pool '" << poolname << "' does not exist";
+        err = -ENOENT;
+        goto reply_no_propose;
+      }
+      pools.insert(pool);
+    }
+    double max_change = g_conf().get_val<double>("mon_reweight_max_change");
+    cmd_getval(cmdmap, "max_change", max_change);
+    if (max_change <= 0.0) {
+      ss << "max_change " << max_change << " must be positive";
+      err = -EINVAL;
+      goto reply_no_propose;
+    }
+    int64_t max_osds = g_conf().get_val<int64_t>("mon_reweight_max_osds");
+    cmd_getval(cmdmap, "max_osds", max_osds);
+    if (max_osds <= 0) {
+      ss << "max_osds " << max_osds << " must be positive";
+      err = -EINVAL;
+      goto reply_no_propose;
+    }
+    bool no_increasing = false;
+    cmd_getval_compat_cephbool(cmdmap, "no_increasing", no_increasing);
+    string out_str;
+    mempool::osdmap::map<int32_t, uint32_t> new_weights;
+    int r = mon.pgstatmon()->compute_reweight(
+      osdmap, oload, max_change, max_osds, by_pg,
+      pools.empty() ? nullptr : &pools,
+      no_increasing, &new_weights, &ss, &out_str, f.get());
+    if (f) {
+      f->flush(rdata);
+    } else {
+      rdata.append(out_str);
+    }
+    if (r < 0) {
+      ss << "FAILED " << (by_pg ? "reweight-by-pg" : "reweight-by-utilization");
+      err = r;
+      goto reply_no_propose;
+    } else if (r == 0) {
+      ss << "no change";
+      err = 0;
+      goto reply_no_propose;
+    } else {
+      pending_inc.new_weight.insert(new_weights.begin(), new_weights.end());
+      wait_for_commit(
+        op,
+        new Monitor::C_Command(mon, op, 0, ss.str(), rdata, get_last_committed() + 1));
+      return true;
+    }
   } else if (prefix == "osd lost") {
     int64_t id;
     if (!cmd_getval(cmdmap, "id", id)) {
@@ -15930,7 +15991,9 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
       return true;
     }
 
-  } else if (prefix == "osd destroy-actual" ||
+  } else if (prefix == "osd destroy" ||
+             prefix == "osd purge" ||
+             prefix == "osd destroy-actual" ||
 	     prefix == "osd purge-actual" ||
 	     prefix == "osd purge-new") {
     /* Destroying an OSD means that we don't expect to further make use of
@@ -15966,22 +16029,46 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
       goto reply_no_propose;
     }
 
-    bool is_destroy = (prefix == "osd destroy-actual");
+    bool is_destroy = (prefix == "osd destroy" || prefix == "osd destroy-actual");
+    bool is_direct = (prefix == "osd destroy" || prefix == "osd purge");
     if (!is_destroy) {
-      ceph_assert("osd purge-actual" == prefix ||
-	     "osd purge-new" == prefix);
+      ceph_assert("osd purge" == prefix ||
+                  "osd purge-actual" == prefix ||
+                  "osd purge-new" == prefix);
     }
 
-    bool sure = false;
-    cmd_getval(cmdmap, "yes_i_really_mean_it", sure);
-    if (!sure) {
-      ss << "Are you SURE?  Did you verify with 'ceph osd safe-to-destroy'?  "
-	 << "This will mean real, permanent data loss, as well "
-         << "as deletion of cephx and lockbox keys. "
-	 << "Pass --yes-i-really-mean-it if you really do.";
-      err = -EPERM;
-      goto reply_no_propose;
-    } else if (!osdmap.exists(id)) {
+    if (is_direct) {
+      std::set<int> active_osds, missing_stats, stored_pgs, safe_to_destroy;
+      int affected_pgs = 0;
+      int safe_r = mon.pgstatmon()->check_safe_to_destroy(
+        {static_cast<int>(id)}, osdmap, &active_osds, &missing_stats,
+        &stored_pgs, &safe_to_destroy, &affected_pgs, &ss);
+      if (safe_r != 0) {
+        bool force = false;
+        cmd_getval(cmdmap, "force", force);
+        if (!force) {
+          cmd_getval(cmdmap, "yes_i_really_mean_it", force);
+        }
+        if (!force) {
+          ss << "\nYou can proceed by passing --force, but be warned that"
+                " this will likely mean real, permanent data loss.";
+          err = safe_r;
+          goto reply_no_propose;
+        }
+      }
+    } else {
+      bool sure = false;
+      cmd_getval(cmdmap, "yes_i_really_mean_it", sure);
+      if (!sure) {
+        ss << "Are you SURE?  Did you verify with 'ceph osd safe-to-destroy'?  "
+           << "This will mean real, permanent data loss, as well "
+           << "as deletion of cephx and lockbox keys. "
+           << "Pass --yes-i-really-mean-it if you really do.";
+        err = -EPERM;
+        goto reply_no_propose;
+      }
+    }
+    if (!osdmap.exists(id)) {
       ss << "osd." << id << " does not exist";
       err = 0; // idempotent
       goto reply_no_propose;
@@ -17226,7 +17313,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
     // make sure new tier is empty
     bool force_nonempty = false;
     cmd_getval_compat_cephbool(cmdmap, "force_nonempty", force_nonempty);
-    const pool_stat_t *pstats = mon.mgrstatmon()->get_pool_stat(tierpool_id);
+    const pool_stat_t *pstats = mon.pgstatmon()->get_pool_stat(tierpool_id);
     if (pstats && pstats->stats.sum.num_objects != 0 &&
 	!force_nonempty) {
       ss << "tier pool '" << tierpoolstr << "' is not empty; --force-nonempty to force";
@@ -17533,7 +17620,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
 	  mode != pg_pool_t::CACHEMODE_READPROXY))) {
 
       const pool_stat_t* pstats =
-        mon.mgrstatmon()->get_pool_stat(pool_id);
+        mon.pgstatmon()->get_pool_stat(pool_id);
 
       if (pstats && pstats->stats.sum.num_objects_dirty > 0) {
         ss << "unable to set cache-mode '"
@@ -17601,7 +17688,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
     }
     // make sure new tier is empty
     const pool_stat_t *pstats =
-      mon.mgrstatmon()->get_pool_stat(tierpool_id);
+      mon.pgstatmon()->get_pool_stat(tierpool_id);
     if (pstats && pstats->stats.sum.num_objects != 0) {
       ss << "tier pool '" << tierpoolstr << "' is not empty";
       err = -ENOTEMPTY;
@@ -17757,7 +17844,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
       err = -ENOENT;
       goto reply_no_propose;
     }
-    std::map<uint64_t, PoolAvailability> pool_availability = mon.mgrstatmon()->get_pool_availability();
+    std::map<uint64_t, PoolAvailability> pool_availability = mon.pgstatmon()->get_pool_availability();
     // check if pool exists in pool_availability
     if (pool_availability.find(pool_id) == pool_availability.end()){
       ss << "unrecognized pool '" << pool_name << "'";
@@ -17765,7 +17852,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
       goto reply_no_propose;
     }
     // clear existing calculations
-    mon.mgrstatmon()->clear_pool_availability(pool_id);
+    mon.pgstatmon()->clear_pool_availability(pool_id);
   } else if (prefix == "osd pool availability-status") {
     if (!g_conf().get_val<bool>("enable_availability_tracking")) {
       ss << "availability tracking is disabled; you can enable it by setting the config option enable_availability_tracking";
@@ -17773,7 +17860,7 @@ bool OSDMonitor::prepare_command_impl(MonOpRequestRef op,
       goto reply_no_propose;
     }  
     
-    std::map<uint64_t, PoolAvailability> pool_availability = mon.mgrstatmon()->get_pool_availability();
+    std::map<uint64_t, PoolAvailability> pool_availability = mon.pgstatmon()->get_pool_availability();
 
     if (f) {
       f->open_array_section("pools");
@@ -20244,11 +20331,11 @@ void OSDMonitor::try_end_recovery_stretch_mode(bool force)
 	ceph_clock_now() - g_conf().get_val<double>("mon_stretch_recovery_min_wait") >
 	stretch_recovery_triggered) ||
        force)) {
-    if (!mon.mgrstatmon()->is_readable()) {
-      mon.mgrstatmon()->wait_for_readable_ctx(new CMonExitRecovery(this, force));
+    if (!mon.pgstatmon()->is_readable()) {
+      mon.pgstatmon()->wait_for_readable_ctx(new CMonExitRecovery(this, force));
       return;
     }
-    const PGMapDigest& pgd = mon.mgrstatmon()->get_digest();
+    const PGMapDigest& pgd = mon.pgstatmon()->get_digest();
     double misplaced, degraded, inactive, unknown;
     pgd.get_recovery_stats(&misplaced, &degraded, &inactive, &unknown);
     if (force || (degraded == 0.0 && inactive == 0.0 && unknown == 0.0)) {

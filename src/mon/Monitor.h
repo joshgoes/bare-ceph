@@ -51,7 +51,7 @@
 #include "mon/MonitorDBStore.h"
 #include "mon/mon_types.h" // for Metadata, PAXOS_*, ScrubResult
 #include "mon/MonitorBackup.h"
-#include "mgr/MgrClient.h"
+#include "msg/Dispatcher.h"
 #include <boost/smart_ptr/atomic_shared_ptr.hpp>
 #include <boost/smart_ptr/shared_ptr.hpp>
 
@@ -188,9 +188,6 @@ public:
   std::vector<MonCommand> prenautilus_local_mon_commands;
   ceph::buffer::list prenautilus_local_mon_commands_bl;
 
-  Messenger *mgr_messenger;
-  MgrClient mgr_client;
-  uint64_t mgr_proxy_bytes = 0;  // in-flight proxied mgr command message bytes
   std::string gss_ktfile_client{};
 
 private:
@@ -251,8 +248,6 @@ public:
   const utime_t &get_leader_since() const;
 
   void prepare_new_fingerprint(MonitorDBStore::TransactionRef t);
-
-  std::vector<DaemonHealthMetric> get_health_metrics();
 
   int quorum_age() const {
     auto age = std::chrono::duration_cast<std::chrono::seconds>(
@@ -731,12 +726,8 @@ public:
     return (class LogMonitor*) paxos_service[PAXOS_LOG].get();
   }
 
-  class MgrMonitor *mgrmon() {
-    return (class MgrMonitor*) paxos_service[PAXOS_MGR].get();
-  }
-
-  class MgrStatMonitor *mgrstatmon() {
-    return (class MgrStatMonitor*) paxos_service[PAXOS_MGRSTAT].get();
+  class PGStatMonitor *pgstatmon() {
+    return (class PGStatMonitor*) paxos_service[PAXOS_PGSTAT].get();
   }
 
   class HealthMonitor *healthmon() {
@@ -762,6 +753,7 @@ public:
   friend class MonmapMonitor;
   friend class LogMonitor;
   friend class KVMonitor;
+  friend class PGStatMonitor;
 
   // -- sessions --
   MonSessionMap session_map;
@@ -916,6 +908,8 @@ public:
   void waitlist_or_zap_client(MonOpRequestRef op);
 
   void send_mon_message(Message *m, int rank);
+  bool send_to_osd(int osd, Message *m, int hint_mon_rank = -1);
+  void check_legacy_mgr_state();
   /** can_change_external_state if we can do things like
    *  call elections as a result of the new map.
    */
@@ -1037,7 +1031,7 @@ private:
 
  public:
   Monitor(CephContext *cct_, std::string nm, MonitorDBStore *s,
-	  Messenger *m, Messenger *mgr_m, MonMap *map);
+	  Messenger *m, MonMap *map);
   ~Monitor() override;
 
   static int check_features(MonitorDBStore *store);

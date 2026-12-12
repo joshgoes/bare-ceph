@@ -801,13 +801,13 @@ private:
 
   bool preprocess_get_purged_snaps(MonOpRequestRef op);
 
-  int load_metadata(int osd, std::map<std::string, std::string>& m,
-		    std::ostream *err);
   void count_metadata(const std::string& field, ceph::Formatter *f);
 
   void reencode_incremental_map(ceph::buffer::list& bl, uint64_t features);
   void reencode_full_map(ceph::buffer::list& bl, uint64_t features);
 public:
+  int load_metadata(int osd, std::map<std::string, std::string>& m,
+		    std::ostream *err);
   void count_metadata(const std::string& field, std::map<std::string,int> *out);
   void get_versions(std::map<std::string, std::list<std::string>> &versions);
 protected:
