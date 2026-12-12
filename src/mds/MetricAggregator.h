@@ -101,6 +101,7 @@ public:
   }
 
   uint64_t get_time_from_last_sample() const {
+    std::shared_lock lock(data_lock);
     if (data_points.empty()) {
       return std::numeric_limits<uint64_t>::max();
     }

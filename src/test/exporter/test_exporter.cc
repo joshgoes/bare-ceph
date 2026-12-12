@@ -722,6 +722,9 @@ TEST(Exporter, promethize) {
     promethize(path);
     ASSERT_EQ(path, test_case.second);
   }
+  std::string empty;
+  promethize(empty);
+  ASSERT_EQ(empty, "ceph_");
 }
 
 TEST(Exporter, check_labels_and_metric_name) {
@@ -1593,4 +1596,66 @@ TEST(Exporter, HealthMetrics) {
 
     // Test an admin socket answering: metric value should be "1"
     verifyMetricValue("1", true);
+}
+
+TEST(Exporter, ParseProcStatValidAndAdversarialComm) {
+    // Fields after (comm):
+    // 0:state 1:ppid 2:pgrp 3:session 4:tty_nr 5:tpgid 6:flags
+    // 7:minflt(1001) 8:cminflt 9:majflt(42) 10:cmajflt
+    // 11:utime(500) 12:stime(250) 13:cutime 14:cstime
+    // 15:priority 16:nice 17:num_threads(16) 18:itrealvalue
+    // 19:starttime(98765) 20:vsize(104857600) 21:rss(4096)
+    const std::string tail =
+        " S 1 1234 1234 0 -1 4194304 1001 0 42 0 500 250 0 0 20 0 16 0 98765 104857600 4096 18446744073709551615\n";
+
+    auto check = [](const std::optional<pstat> &res) {
+        ASSERT_TRUE(res.has_value());
+        EXPECT_EQ(res->minflt, 1001UL);
+        EXPECT_EQ(res->majflt, 42UL);
+        EXPECT_EQ(res->utime, 500UL);
+        EXPECT_EQ(res->stime, 250UL);
+        EXPECT_EQ(res->num_threads, 16);
+        EXPECT_EQ(res->start_time, 98765UL);
+        EXPECT_EQ(res->vm_size, 104857600UL);
+        EXPECT_EQ(res->resident_size, 4096L);
+    };
+
+    check(parse_proc_stat("1234 (ceph-osd)" + tail));
+    check(parse_proc_stat("1234 (ceph-osd (0) worker)" + tail));
+}
+
+TEST(Exporter, ParseProcStatMalformed) {
+    EXPECT_FALSE(parse_proc_stat("").has_value());
+    EXPECT_FALSE(parse_proc_stat("1234 (ceph-osd S 1 2 3").has_value());
+    EXPECT_FALSE(parse_proc_stat("1234 (ceph-osd)").has_value());
+    // Truncated: fewer than 22 fields after ')'
+    EXPECT_FALSE(parse_proc_stat("1234 (ceph-osd) S 1 2 3 4 5 6 7 8 9").has_value());
+    // Non-numeric field at minflt (index 7)
+    EXPECT_FALSE(parse_proc_stat(
+        "1234 (ceph-osd) S 1 2 3 0 -1 0 notanum 0 0 0 0 0 0 0 20 0 1 0 100 1024 64").has_value());
+    // Overflowing numeric field at vm_size (index 20)
+    EXPECT_FALSE(parse_proc_stat(
+        "1234 (ceph-osd) S 1 2 3 0 -1 0 1 0 2 0 3 4 0 0 20 0 1 0 100 99999999999999999999999999999 64").has_value());
+}
+
+TEST(Exporter, ReadPidStatNonexistent) {
+    EXPECT_FALSE(read_pid_stat(-1).has_value());
+    EXPECT_FALSE(read_pid_stat(99999999).has_value());
+}
+
+TEST(Exporter, UpdateSocketsNonexistentDir) {
+    DaemonMetricCollector &collector = collector_instance();
+    std::string prev_dir = g_conf().get_val<std::string>("exporter_sock_dir");
+    std::string nonexistent = "/tmp/ceph_exporter_nonexistent_dir_test";
+    std::error_code ec;
+    std::filesystem::remove_all(nonexistent, ec);
+
+    g_conf().set_val("exporter_sock_dir", nonexistent);
+    g_conf().apply_changes(nullptr);
+
+    EXPECT_NO_THROW(collector.update_sockets());
+    EXPECT_TRUE(collector.clients.empty());
+
+    g_conf().set_val("exporter_sock_dir", prev_dir);
+    g_conf().apply_changes(nullptr);
 }

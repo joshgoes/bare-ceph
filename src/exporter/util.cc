@@ -45,8 +45,8 @@ std::string read_file_to_string(std::string path) {
 
 // Convert Ceph perf counter names to Prometheus metric names
 void promethize(std::string &name) {
-  if (name[name.size() - 1] == '-') {
-    name[name.size() - 1] = '_';
+  if (!name.empty() && name.back() == '-') {
+    name.back() = '_';
     name += "minus";
   }
 

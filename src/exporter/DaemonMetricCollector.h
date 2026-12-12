@@ -11,7 +11,9 @@
 #include <boost/json/object.hpp>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 
@@ -23,8 +25,11 @@ struct pstat {
   unsigned long start_time;
   int num_threads;
   unsigned long vm_size;
-  int resident_size;
+  long resident_size;
 };
+
+std::optional<pstat> parse_proc_stat(std::string_view content);
+std::optional<pstat> read_pid_stat(int pid);
 
 class MetricsBuilder;
 class OrderedMetricsBuilder;

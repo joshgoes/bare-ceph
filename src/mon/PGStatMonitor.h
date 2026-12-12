@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <ostream>
@@ -365,6 +366,32 @@ public:
     const OSDMap& osdmap,
     const PGMap& pgmap,
     offline_pg_report *out_report);
+
+  static void maximize_ok_to_upgrade_set(
+    const std::vector<int>& orig_osds,
+    unsigned max,
+    const OSDMap& osdmap,
+    const PGMap& pgmap,
+    std::string_view ceph_version_new,
+    const std::function<std::optional<std::string>(int)>& get_osd_version,
+    upgrade_osd_report *out_osd_report,
+    offline_pg_report *out_pg_report,
+    std::ostream *ss);
+
+  static int dispatch_pg_map_command(
+    const std::string& prefix,
+    const cmdmap_t& cmdmap,
+    const PGMap& pg_map,
+    const OSDMap& osdmap,
+    bool pgmap_ready,
+    const std::string& format,
+    std::stringstream *ss,
+    bufferlist *rdata);
+
+  static std::map<int32_t, std::vector<spg_t>> collect_pool_scrub_targets(
+    const OSDMap& osdmap,
+    int64_t pool_id,
+    int pool_pg_num);
 
   // config observer
   std::vector<std::string> get_tracked_keys() const noexcept override;

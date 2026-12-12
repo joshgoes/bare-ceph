@@ -704,6 +704,9 @@ void PGStatMonitor::maximize_ok_to_stop_set(
   offline_pg_report *out_report)
 {
   check_offline_pgs(orig_osds, osdmap, pgmap, out_report);
+  if (orig_osds.empty()) {
+    return;
+  }
   if (!out_report->ok_to_stop()) {
     return;
   }
@@ -870,12 +873,13 @@ std::optional<std::string> PGStatMonitor::get_osd_metadata(
   return std::nullopt;
 }
 
-void PGStatMonitor::_maximize_ok_to_upgrade_set(
+void PGStatMonitor::maximize_ok_to_upgrade_set(
   const std::vector<int>& orig_osds,
   unsigned max,
   const OSDMap& osdmap,
   const PGMap& pgmap,
   std::string_view ceph_version_new,
+  const std::function<std::optional<std::string>(int)>& get_osd_version,
   upgrade_osd_report *out_osd_report,
   offline_pg_report *out_pg_report,
   std::ostream *ss)
@@ -885,7 +889,7 @@ void PGStatMonitor::_maximize_ok_to_upgrade_set(
   std::vector<int> version_unknown;
 
   for (const auto& osd : orig_osds) {
-    auto ver = get_osd_metadata("ceph_version_short", osd);
+    auto ver = get_osd_version(osd);
     if (ver.has_value()) {
       if (*ver != ceph_version_new) {
         to_upgrade.push_back(osd);
@@ -893,7 +897,7 @@ void PGStatMonitor::_maximize_ok_to_upgrade_set(
         upgraded.push_back(osd);
       }
     } else {
-      derr << "couldn't determine 'ceph_version_short' for osd." << osd << dendl;
+      lgeneric_derr(g_ceph_context) << "couldn't determine 'ceph_version_short' for osd." << osd << dendl;
       version_unknown.push_back(osd);
     }
   }
@@ -902,6 +906,11 @@ void PGStatMonitor::_maximize_ok_to_upgrade_set(
                         version_unknown, out_osd_report);
   if (!out_osd_report->bad_no_version.empty() ||
       out_osd_report->all_osds_upgraded()) {
+    return;
+  }
+  if (max == 0) {
+    _update_upgraded_osds(orig_osds, {}, upgraded,
+                          version_unknown, out_osd_report);
     return;
   }
 
@@ -938,7 +947,7 @@ void PGStatMonitor::_maximize_ok_to_upgrade_set(
   }
 
   if (osds.size() < max && osds.size() < to_upgrade.size()) {
-    osds.reserve(max);
+    osds.reserve(std::min<size_t>(max, to_upgrade.size()));
     for (size_t i = osd_subset_count;
          i < to_upgrade.size() && osds.size() < max;
          ++i) {
@@ -959,6 +968,22 @@ void PGStatMonitor::_maximize_ok_to_upgrade_set(
       osds.pop_back();
     }
   }
+}
+
+void PGStatMonitor::_maximize_ok_to_upgrade_set(
+  const std::vector<int>& orig_osds,
+  unsigned max,
+  const OSDMap& osdmap,
+  const PGMap& pgmap,
+  std::string_view ceph_version_new,
+  upgrade_osd_report *out_osd_report,
+  offline_pg_report *out_pg_report,
+  std::ostream *ss)
+{
+  maximize_ok_to_upgrade_set(
+    orig_osds, max, osdmap, pgmap, ceph_version_new,
+    [this](int osd) { return get_osd_metadata("ceph_version_short", osd); },
+    out_osd_report, out_pg_report, ss);
 }
 
 // =========================================================================
@@ -1126,7 +1151,12 @@ bool PGStatMonitor::preprocess_query(MonOpRequestRef op)
   case MSG_GETPOOLSTATS:
     return preprocess_getpoolstats(op);
   case MSG_MON_COMMAND:
-    return preprocess_command(op);
+    try {
+      return preprocess_command(op);
+    } catch (const bad_cmd_get& e) {
+      mon.reply_command(op, -EINVAL, e.what(), get_last_committed());
+      return true;
+    }
   default:
     mon.no_reply(op);
     derr << "Unhandled message type " << m->get_type() << dendl;
@@ -1312,8 +1342,8 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
     }
     int acting_primary = -1;
     epoch_t epoch = osdmap.get_epoch();
-    osdmap.get_primary_shard(pgid, &acting_primary, &spgid);
-    if (acting_primary == -1) {
+    if (!osdmap.get_primary_shard(pgid, &acting_primary, &spgid) ||
+        acting_primary == -1) {
       ss << "pg " << pgid << " has no primary osd";
       mon.reply_command(op, -EAGAIN, ss.str(), get_last_committed());
       return true;
@@ -1363,6 +1393,12 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
       }
     }
 
+    if (osds.empty()) {
+      ss << "no up osds to " << pvec.back();
+      mon.reply_command(op, 0, ss.str(), get_last_committed());
+      return true;
+    }
+
     std::set<int> sent_osds, failed_osds;
     epoch_t epoch = osdmap.get_epoch();
     for (auto osd : osds) {
@@ -1370,10 +1406,10 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
       auto p = pg_map.pg_by_osd.find(osd);
       if (p != pg_map.pg_by_osd.end()) {
         for (auto pgid : p->second) {
-          int primary;
+          int primary = -1;
           spg_t spg;
-          osdmap.get_primary_shard(pgid, &primary, &spg);
-          if (primary == osd) {
+          if (osdmap.get_primary_shard(pgid, &primary, &spg) &&
+              primary == osd) {
             spgs.push_back(spg);
           }
         }
@@ -1419,15 +1455,19 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
         mon.reply_command(op, -ENOENT, ss.str(), get_last_committed());
         return true;
       }
-      auto pool_pg_num = osdmap.get_pg_num(pool_id);
-      for (int i = 0; i < pool_pg_num; i++) {
-        pg_t pg(i, pool_id);
-        int primary;
-        spg_t spg;
-        if (osdmap.get_primary_shard(pg, &primary, &spg)) {
-          spgs_by_primary[primary].push_back(spg);
-        }
+      auto pool_targets = collect_pool_scrub_targets(
+        osdmap, pool_id, osdmap.get_pg_num(pool_id));
+      for (auto& [primary, spgs] : pool_targets) {
+        auto& dst = spgs_by_primary[primary];
+        dst.insert(dst.end(), spgs.begin(), spgs.end());
       }
+    }
+    if (spgs_by_primary.empty()) {
+      std::string_view op_name = (prefix == "osd pool repair") ? "repair" :
+                                 (prefix == "osd pool deep-scrub") ? "deep-scrub" : "scrub";
+      ss << "no acting osds to " << op_name << " in pool(s) " << pool_names;
+      mon.reply_command(op, 0, ss.str(), get_last_committed());
+      return true;
     }
     for (auto& it : spgs_by_primary) {
       auto primary = it.first;
@@ -1609,15 +1649,22 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
       ss << "must specify one or more OSDs";
       r = -EINVAL;
     }
-    if (max < (int)osds.size()) {
-      max = osds.size();
+    if (max < static_cast<int64_t>(osds.size())) {
+      max = static_cast<int64_t>(osds.size());
+    }
+    int64_t max_possible = std::max<int64_t>(osds.size(), osdmap.get_max_osd());
+    if (max > max_possible) {
+      max = max_possible;
+    }
+    if (static_cast<uint64_t>(max) > std::numeric_limits<unsigned>::max()) {
+      max = std::numeric_limits<unsigned>::max();
     }
     if (r < 0) {
       mon.reply_command(op, r, ss.str(), get_last_committed());
       return true;
     }
     offline_pg_report out_report;
-    maximize_ok_to_stop_set(osds, max, osdmap, pg_map, &out_report);
+    maximize_ok_to_stop_set(osds, static_cast<unsigned>(max), osdmap, pg_map, &out_report);
     if (!f) {
       f.reset(Formatter::create("json"));
     }
@@ -1677,13 +1724,13 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
       mon.reply_command(op, -ENOENT, ss.str(), get_last_committed());
       return true;
     }
-    if (max == 0) {
+    if (max == 0 || static_cast<uint64_t>(max) > osds_in_crush_bucket.size()) {
       max = static_cast<int64_t>(osds_in_crush_bucket.size());
     }
     upgrade_osd_report osd_upgrade_report;
     offline_pg_report pg_offline_report;
     _maximize_ok_to_upgrade_set(
-      osds_in_crush_bucket, max, osdmap, pg_map, ceph_version,
+      osds_in_crush_bucket, static_cast<unsigned>(max), osdmap, pg_map, ceph_version,
       &osd_upgrade_report, &pg_offline_report, &ss);
     if (!f) {
       f.reset(Formatter::create("json"));
@@ -1855,24 +1902,9 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
     mon.reply_command(op, r, ss.str(), get_last_committed());
     return true;
   } else {
-    if (!pgmap_ready) {
-      ss << "Warning: due to ceph-mon restart/failover, some PG states may not be up to date\n";
-    }
-    if (f) {
-      f->open_object_section("pg_info");
-      f->dump_bool("pg_ready", pgmap_ready);
-    }
-
-    r = process_pg_map_command(prefix, cmdmap, pg_map, osdmap,
-                               f.get(), &ss, &rdata);
-
-    if (f) {
-      f->close_section();
-    }
+    r = dispatch_pg_map_command(prefix, cmdmap, pg_map, osdmap,
+                                pgmap_ready, format, &ss, &rdata);
     if (r != -EOPNOTSUPP) {
-      if (f) {
-        f->flush(rdata);
-      }
       mon.reply_command(op, r, ss.str(), rdata, get_last_committed());
       return true;
     }
@@ -1882,3 +1914,58 @@ bool PGStatMonitor::preprocess_command(MonOpRequestRef op)
   mon.reply_command(op, -EINVAL, ss.str(), get_last_committed());
   return true;
 }
+
+int PGStatMonitor::dispatch_pg_map_command(
+  const std::string& prefix,
+  const cmdmap_t& cmdmap,
+  const PGMap& pg_map,
+  const OSDMap& osdmap,
+  bool pgmap_ready,
+  const std::string& format,
+  std::stringstream *ss,
+  bufferlist *rdata)
+{
+  std::unique_ptr<Formatter> f(Formatter::create(format));
+  if ((prefix == "pg dump_json" || prefix == "pg dump_pools_json") && !f) {
+    f.reset(Formatter::create(format, "json-pretty", "json-pretty"));
+  }
+  const bool skip_pg_info_wrapper =
+    (prefix == "pg debug" || prefix == "pg getmap");
+
+  if (!pgmap_ready) {
+    *ss << "Warning: due to ceph-mon restart/failover, some PG states may not be up to date\n";
+  }
+  if (f && !skip_pg_info_wrapper) {
+    f->open_object_section("pg_info");
+    f->dump_bool("pg_ready", pgmap_ready);
+  }
+
+  int r = process_pg_map_command(prefix, cmdmap, pg_map, osdmap,
+                                 f.get(), ss, rdata);
+
+  if (f && !skip_pg_info_wrapper) {
+    f->close_section();
+  }
+  if (r != -EOPNOTSUPP && f && !skip_pg_info_wrapper) {
+    f->flush(*rdata);
+  }
+  return r;
+}
+
+std::map<int32_t, std::vector<spg_t>> PGStatMonitor::collect_pool_scrub_targets(
+  const OSDMap& osdmap,
+  int64_t pool_id,
+  int pool_pg_num)
+{
+  std::map<int32_t, std::vector<spg_t>> spgs_by_primary;
+  for (int i = 0; i < pool_pg_num; i++) {
+    pg_t pg(i, pool_id);
+    int primary = -1;
+    spg_t spg;
+    if (osdmap.get_primary_shard(pg, &primary, &spg) && primary >= 0) {
+      spgs_by_primary[primary].push_back(spg);
+    }
+  }
+  return spgs_by_primary;
+}
+

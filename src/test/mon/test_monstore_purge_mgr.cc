@@ -337,6 +337,18 @@ TEST_F(MonstorePurgeMgrTest, CliRefusalDryRunAndPurge)
     st.close();
   }
 
+  // 2c. With both --dry-run and --yes-i-really-mean-it -> --dry-run wins, exit 0 and NOT mutate store
+  rc = run_cmd(tool.string() + " " + tmpdir + " purge-mgr --dry-run --yes-i-really-mean-it >/dev/null 2>&1");
+  EXPECT_EQ(rc, 0);
+  {
+    MonitorDBStore st(tmpdir);
+    ASSERT_EQ(st.open(std::cerr), 0);
+    EXPECT_TRUE(st.exists("mgr", "last_committed"));
+    EXPECT_TRUE(st.exists("mon_config_key", "mgr/cephadm/ssh_identity_key"));
+    EXPECT_EQ(st.get("auth", "last_committed"), 1u);
+    st.close();
+  }
+
   // 3. With --yes-i-really-mean-it (no '--' separator) -> exit 0 and purge store
   rc = run_cmd(tool.string() + " " + tmpdir + " purge-mgr --yes-i-really-mean-it >/dev/null 2>&1");
   EXPECT_EQ(rc, 0);
@@ -358,5 +370,62 @@ TEST_F(MonstorePurgeMgrTest, CliRefusalDryRunAndPurge)
     ASSERT_EQ(st.open(std::cerr), 0);
     EXPECT_EQ(st.get("auth", "last_committed"), 2u);
     st.close();
+  }
+}
+
+TEST_F(MonstorePurgeMgrTest, CorruptAuthReturnsEinvalWithoutMutation)
+{
+  // Subcase 1: corrupt/truncated auth incremental
+  {
+    MonitorDBStore st(tmpdir);
+    ASSERT_EQ(st.create_and_open(std::cerr), 0);
+    seed_legacy_store(st);
+
+    bufferlist corrupt;
+    corrupt.append("\x01\xff\xff", 3); // version=1 followed by truncated incremental
+    auto t = std::make_shared<MonitorDBStore::Transaction>();
+    t->put("auth", 1, corrupt);
+    ASSERT_EQ(st.apply_transaction(t), 0);
+
+    mon_legacy_mgr::LegacyMgrScanResult res;
+    std::ostringstream err;
+    EXPECT_EQ(mon_legacy_mgr::scan_legacy_mgr_state(st, g_ceph_context, &res, &err), -EINVAL);
+    EXPECT_EQ(mon_legacy_mgr::purge_legacy_mgr_state(st, g_ceph_context, /*dry_run=*/false, &res, &err), -EINVAL);
+
+    // Store must remain completely untouched
+    EXPECT_TRUE(st.exists("mgr", "last_committed"));
+    EXPECT_TRUE(st.exists("mon_config_key", "mgr/cephadm/ssh_identity_key"));
+    EXPECT_EQ(st.get("auth", "last_committed"), 1u);
+    st.close();
+  }
+
+  // Subcase 2: corrupt/truncated auth full snapshot
+  {
+    std::string sub2 = tmpdir + "_full";
+    ASSERT_TRUE(fs::create_directory(sub2));
+    MonitorDBStore st(sub2);
+    ASSERT_EQ(st.create_and_open(std::cerr), 0);
+    seed_legacy_store(st);
+
+    bufferlist corrupt_full;
+    corrupt_full.append("\x01\x02", 2); // truncated full snapshot
+    auto t = std::make_shared<MonitorDBStore::Transaction>();
+    t->put("auth", st.combine_strings("full", "latest"), 5);
+    t->put("auth", st.combine_strings("full", 5), corrupt_full);
+    t->put("auth", "first_committed", 5);
+    t->put("auth", "last_committed", 5);
+    ASSERT_EQ(st.apply_transaction(t), 0);
+
+    mon_legacy_mgr::LegacyMgrScanResult res;
+    std::ostringstream err;
+    EXPECT_EQ(mon_legacy_mgr::scan_legacy_mgr_state(st, g_ceph_context, &res, &err), -EINVAL);
+    EXPECT_EQ(mon_legacy_mgr::purge_legacy_mgr_state(st, g_ceph_context, /*dry_run=*/false, &res, &err), -EINVAL);
+
+    EXPECT_TRUE(st.exists("mgr", "last_committed"));
+    EXPECT_TRUE(st.exists("mon_config_key", "mgr/cephadm/ssh_identity_key"));
+    EXPECT_EQ(st.get("auth", "last_committed"), 5u);
+    st.close();
+    std::error_code ec;
+    fs::remove_all(sub2, ec);
   }
 }

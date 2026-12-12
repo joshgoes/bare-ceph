@@ -298,7 +298,13 @@ void DaemonMetricCollector::dump_asok_metrics(bool sort_metrics, int64_t counter
                 << daemon_name << dendl;
       }
       if (!pid_str.empty()) {
-        daemon_pids.push_back({daemon_name, std::stoi(pid_str)});
+        int pid = std::stoi(pid_str);
+        if (pid > 0) {
+          daemon_pids.push_back({daemon_name, pid});
+        } else {
+          dout(1) << "ignoring non-positive pid " << pid << " for "
+                  << daemon_name << dendl;
+        }
       }
     } catch (const std::invalid_argument &e) {
       failures++;
@@ -308,6 +314,11 @@ void DaemonMetricCollector::dump_asok_metrics(bool sort_metrics, int64_t counter
     } catch (const std::runtime_error &e) {
       failures++;
       dout(1) << "failed to parse json for " << daemon_name << ": " << e.what()
+              << dendl;
+      continue;
+    } catch (const std::exception &e) {
+      failures++;
+      dout(1) << "failed to handle " << daemon_name << ": " << e.what()
               << dendl;
       continue;
     }
@@ -340,65 +351,130 @@ std::vector<std::string> read_proc_stat_file(std::string path) {
   return strings;
 }
 
-struct pstat read_pid_stat(int pid) {
+std::optional<pstat> parse_proc_stat(std::string_view content) {
+  auto rparen = content.rfind(')');
+  if (rparen == std::string_view::npos || rparen + 1 >= content.size()) {
+    return std::nullopt;
+  }
+  std::string_view after_comm = content.substr(rparen + 1);
+  auto parts = ceph::split(after_comm, " \t\n");
+  std::vector<std::string> fields(parts.begin(), parts.end());
+  if (fields.size() < 22) {
+    return std::nullopt;
+  }
+  auto parse_ul = [](const std::string &s) -> unsigned long {
+    size_t pos = 0;
+    unsigned long v = std::stoul(s, &pos);
+    if (pos != s.size()) {
+      throw std::invalid_argument("trailing characters");
+    }
+    return v;
+  };
+  auto parse_l = [](const std::string &s) -> long {
+    size_t pos = 0;
+    long v = std::stol(s, &pos);
+    if (pos != s.size()) {
+      throw std::invalid_argument("trailing characters");
+    }
+    return v;
+  };
+  auto parse_i = [](const std::string &s) -> int {
+    size_t pos = 0;
+    int v = std::stoi(s, &pos);
+    if (pos != s.size()) {
+      throw std::invalid_argument("trailing characters");
+    }
+    return v;
+  };
+  try {
+    pstat stat{};
+    stat.minflt = parse_ul(fields[7]);
+    stat.majflt = parse_ul(fields[9]);
+    stat.utime = parse_ul(fields[11]);
+    stat.stime = parse_ul(fields[12]);
+    stat.num_threads = parse_i(fields[17]);
+    stat.start_time = parse_ul(fields[19]);
+    stat.vm_size = parse_ul(fields[20]);
+    stat.resident_size = parse_l(fields[21]);
+    return stat;
+  } catch (const std::exception &) {
+    return std::nullopt;
+  }
+}
+
+std::optional<pstat> read_pid_stat(int pid) {
+  if (pid <= 0) {
+    return std::nullopt;
+  }
   std::string stat_path("/proc/" + std::to_string(pid) + "/stat");
-  std::vector<std::string> stats = read_proc_stat_file(stat_path);
-  struct pstat stat;
-  stat.minflt = std::stoul(stats[9]);
-  stat.majflt = std::stoul(stats[11]);
-  stat.utime = std::stoul(stats[13]);
-  stat.stime = std::stoul(stats[14]);
-  stat.num_threads = std::stoul(stats[19]);
-  stat.start_time = std::stoul(stats[21]);
-  stat.vm_size = std::stoul(stats[22]);
-  stat.resident_size = std::stoi(stats[23]);
-  return stat;
+  std::string content = read_file_to_string(stat_path);
+  return parse_proc_stat(content);
 }
 
 void DaemonMetricCollector::get_process_metrics(
     std::vector<std::pair<std::string, int>> daemon_pids) {
-  std::string path("/proc");
-  std::stringstream ss;
+  long clk_tck = sysconf(_SC_CLK_TCK);
+  if (clk_tck <= 0) {
+    dout(1) << "invalid _SC_CLK_TCK value: " << clk_tck << dendl;
+    return;
+  }
   for (auto &[daemon_name, pid] : daemon_pids) {
-    std::vector<std::string> uptimes = read_proc_stat_file("/proc/uptime");
-    struct pstat stat = read_pid_stat(pid);
-    int clk_tck = sysconf(_SC_CLK_TCK);
-    double start_time_seconds = stat.start_time / (double)clk_tck;
-    double user_time = stat.utime / (double)clk_tck;
-    double kernel_time = stat.stime / (double)clk_tck;
-    double total_time_seconds = user_time + kernel_time;
-    double uptime = std::stod(uptimes[0]);
-    double elapsed_time = uptime - start_time_seconds;
-    double idle_time = elapsed_time - total_time_seconds;
-    double usage = total_time_seconds * 100 / elapsed_time;
+    try {
+      std::vector<std::string> uptimes = read_proc_stat_file("/proc/uptime");
+      if (uptimes.empty()) {
+        dout(1) << "failed to read /proc/uptime for " << daemon_name << dendl;
+        continue;
+      }
+      auto stat_opt = read_pid_stat(pid);
+      if (!stat_opt.has_value()) {
+        dout(1) << "failed to read /proc/" << pid << "/stat for "
+                << daemon_name << dendl;
+        continue;
+      }
+      const pstat &stat = *stat_opt;
+      double start_time_seconds = stat.start_time / (double)clk_tck;
+      double user_time = stat.utime / (double)clk_tck;
+      double kernel_time = stat.stime / (double)clk_tck;
+      double total_time_seconds = user_time + kernel_time;
+      double uptime = std::stod(uptimes[0]);
+      double elapsed_time = uptime - start_time_seconds;
+      double idle_time = std::max(0.0, elapsed_time - total_time_seconds);
+      double usage = elapsed_time > 0.0
+                         ? (total_time_seconds * 100.0 / elapsed_time)
+                         : 0.0;
 
-    labels_t labels;
-    labels["ceph_daemon"] = quote(daemon_name);
-    add_metric(builder, stat.minflt, "ceph_exporter_minflt_total",
-               "Number of minor page faults of daemon", "counter", labels);
-    add_metric(builder, stat.majflt, "ceph_exporter_majflt_total",
-               "Number of major page faults of daemon", "counter", labels);
-    add_metric(builder, stat.num_threads, "ceph_exporter_num_threads",
-               "Number of threads used by daemon", "gauge", labels);
-    add_metric(builder, usage, "ceph_exporter_cpu_usage",
-               "CPU usage of a daemon", "gauge", labels);
+      labels_t labels;
+      labels["ceph_daemon"] = quote(daemon_name);
+      add_metric(builder, stat.minflt, "ceph_exporter_minflt_total",
+                 "Number of minor page faults of daemon", "counter", labels);
+      add_metric(builder, stat.majflt, "ceph_exporter_majflt_total",
+                 "Number of major page faults of daemon", "counter", labels);
+      add_metric(builder, stat.num_threads, "ceph_exporter_num_threads",
+                 "Number of threads used by daemon", "gauge", labels);
+      add_metric(builder, usage, "ceph_exporter_cpu_usage",
+                 "CPU usage of a daemon", "gauge", labels);
 
-    std::string cpu_time_desc = "Process time in kernel/user/idle mode";
-    labels_t cpu_total_labels;
-    cpu_total_labels["ceph_daemon"] = quote(daemon_name);
-    cpu_total_labels["mode"] = quote("kernel");
-    add_metric(builder, kernel_time, "ceph_exporter_cpu_total", cpu_time_desc,
-               "counter", cpu_total_labels);
-    cpu_total_labels["mode"] = quote("user");
-    add_metric(builder, user_time, "ceph_exporter_cpu_total", cpu_time_desc,
-               "counter", cpu_total_labels);
-    cpu_total_labels["mode"] = quote("idle");
-    add_metric(builder, idle_time, "ceph_exporter_cpu_total", cpu_time_desc,
-               "counter", cpu_total_labels);
-    add_metric(builder, stat.vm_size, "ceph_exporter_vm_size",
-               "Virtual memory used in a daemon", "gauge", labels);
-    add_metric(builder, stat.resident_size, "ceph_exporter_resident_size",
-               "Resident memory in a daemon", "gauge", labels);
+      std::string cpu_time_desc = "Process time in kernel/user/idle mode";
+      labels_t cpu_total_labels;
+      cpu_total_labels["ceph_daemon"] = quote(daemon_name);
+      cpu_total_labels["mode"] = quote("kernel");
+      add_metric(builder, kernel_time, "ceph_exporter_cpu_total", cpu_time_desc,
+                 "counter", cpu_total_labels);
+      cpu_total_labels["mode"] = quote("user");
+      add_metric(builder, user_time, "ceph_exporter_cpu_total", cpu_time_desc,
+                 "counter", cpu_total_labels);
+      cpu_total_labels["mode"] = quote("idle");
+      add_metric(builder, idle_time, "ceph_exporter_cpu_total", cpu_time_desc,
+                 "counter", cpu_total_labels);
+      add_metric(builder, stat.vm_size, "ceph_exporter_vm_size",
+                 "Virtual memory used in a daemon", "gauge", labels);
+      add_metric(builder, stat.resident_size, "ceph_exporter_resident_size",
+                 "Resident memory in a daemon", "gauge", labels);
+    } catch (const std::exception &e) {
+      dout(1) << "failed to collect process metrics for " << daemon_name
+              << " (pid " << pid << "): " << e.what() << dendl;
+      continue;
+    }
   }
 }
 
@@ -475,11 +551,18 @@ void DaemonMetricCollector::update_sockets() {
   std::string sock_dir = g_conf().get_val<std::string>("exporter_sock_dir");
   clients.clear();
   std::filesystem::path sock_path = sock_dir;
-  if (!std::filesystem::is_directory(sock_path.parent_path())) {
-    dout(1) << "ERROR: No such directory exist" << sock_dir << dendl;
+  std::error_code ec;
+  if (!std::filesystem::is_directory(sock_path, ec)) {
+    dout(1) << "ERROR: No such directory exist: " << sock_dir << dendl;
     return;
   }
-  for (const auto &entry : std::filesystem::directory_iterator(sock_dir)) {
+  std::filesystem::directory_iterator dir_it(sock_dir, ec);
+  if (ec) {
+    dout(1) << "ERROR: Failed to open directory " << sock_dir
+            << ": " << ec.message() << dendl;
+    return;
+  }
+  for (const auto &entry : dir_it) {
     if (entry.path().extension() == ".asok") {
       std::string daemon_socket_name = entry.path().filename().string();
       std::string daemon_name =
