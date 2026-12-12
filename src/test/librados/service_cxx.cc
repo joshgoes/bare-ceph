@@ -61,42 +61,18 @@ TEST(LibRadosServicePP, Status) {
 }
 
 TEST(LibRadosServicePP, Close) {
-  int tries = 20;
   string name = string("close-test-pid") + stringify(getpid());
-  int i;
-  for (i = 0; i < tries; ++i) {
-    cout << "attempt " << i << " of " << tries << std::endl;
-    {
-      Rados cluster;
-      cluster.init("admin");
-      ASSERT_EQ(0, cluster.conf_read_file(NULL));
-      cluster.conf_parse_env(NULL);
-      ASSERT_EQ(0, cluster.connect());
-      ASSERT_EQ(0, cluster.service_daemon_register(
-		  "laundry", name, {{"foo", "bar"}, {"this", "that"}}));
-      sleep(3); // let it register
-      cluster.shutdown();
-    }
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    // make sure we are deregistered
-    {
-      Rados cluster;
-      cluster.init("admin");
-      ASSERT_EQ(0, cluster.conf_read_file(NULL));
-      cluster.conf_parse_env(NULL);
-      ASSERT_EQ(0, cluster.connect());
-      bufferlist outbl;
-      ASSERT_EQ(0, cluster.mon_command("{\"prefix\": \"service dump\"}",
-				       {}, &outbl, NULL));
-      string s = outbl.to_str();
-      cluster.shutdown();
-
-      if (s.find(name) != string::npos) {
-	cout << " failed to deregister:\n" << s << std::endl;
-      } else {
-	break;
-      }
-    }
-  }
-  ASSERT_LT(i, tries);
+  Rados cluster;
+  cluster.init("admin");
+  ASSERT_EQ(0, cluster.conf_read_file(NULL));
+  cluster.conf_parse_env(NULL);
+  ASSERT_EQ(0, cluster.connect());
+  ASSERT_EQ(0, cluster.service_daemon_register(
+	      "laundry", name, {{"foo", "bar"}, {"this", "that"}}));
+  ASSERT_EQ(0, cluster.service_daemon_update_status({{"testing", "closing"}}));
+  bufferlist outbl;
+  string outs;
+  ASSERT_EQ(-ENOTSUP, cluster.mgr_command("{\"prefix\": \"mgr dump\"}",
+					  {}, &outbl, &outs));
+  cluster.shutdown();
 }

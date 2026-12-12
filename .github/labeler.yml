@@ -1,12 +1,8 @@
-api-change:
-  - src/pybind/mgr/dashboard/openapi.yaml
-
 build/ops:
   - "**/CMakeLists.txt"
   - admin/**
   - ceph.spec.in
   - cmake/**
-  - container/**
   - debian/**
   - do_cmake.sh
   - do_freebsd.sh
@@ -49,60 +45,17 @@ mon:
   - src/mon/**
   - src/test/mon/**
 
-mgr:
-  - doc/mgr/**
-  - src/mgr/**
-  - src/pybind/mgr/ceph_module.pyi
-  - src/pybind/mgr/mgr_module.py
-  - src/pybind/mgr/mgr_util.py
-  - src/pybind/mgr/cherrypy_mgr.py
-  - src/pybind/mgr/object_format.py
-  - src/pybind/mgr/requirements.txt
-  - src/pybind/mgr/tox.ini
-  - src/test/mgr/**
-
 pybind:
   - src/pybind/cephfs/**
-  - src/pybind/mgr/**
   - src/pybind/rados/**
   - src/pybind/rbd/**
   - src/pybind/rgw/**
   - src/pybind/**
-  - src/python-common/**
 
 common:
   - src/common/**
   - src/global/**
   - src/log/**
-  - src/python-common/**
-
-cephadm:
-  - doc/cephadm/**
-  - doc/dev/cephadm/**
-  - doc/man/8/cephadm.rst
-  - qa/suites/orch/cephadm/**
-  - qa/tasks/cephadm.py
-  - qa/tasks/cephadm_cases
-  - qa/tasks/mgr/test_cephadm_orchestrator.py
-  - qa/tasks/mgr/test_orchestrator_cli.py
-  - qa/workunits/cephadm/**
-  - src/cephadm/**
-  - src/pybind/mgr/cephadm/**
-  - src/python-common/**
-    
-orchestrator:
-  - doc/mgr/orchestrator.rst
-  - doc/mgr/orchestrator_modules.rst
-  - src/pybind/mgr/orchestrator/**
-  - src/pybind/mgr/rook/**
-  - src/pybind/mgr/test_orchestrator/**
-  - qa/tasks/mgr/test_orchestrator_cli.py
-
-rook:
-  - doc/mgr/rook.rst
-  - src/pybind/mgr/rook/**
-  - qa/tasks/rook.py
-  - qa/suites/orch/rook/smoke/**
 
 bluestore:
   - src/os/bluestore/**
@@ -123,20 +76,10 @@ core:
   - qa/standalone/**
   - qa/suites/rados/**
   - qa/workunits/erasure-code/**
-  - qa/workunits/mgr/**
   - qa/workunits/mon/**
   - qa/workunits/objectstore/**
   - qa/workunits/rados/**
   - src/ceph.in
-  - src/pybind/mgr/balancer/**
-  - src/pybind/mgr/crash/**
-  - src/pybind/mgr/devicehealth/**
-  - src/pybind/mgr/insights/**
-  - src/pybind/mgr/localpool/**
-  - src/pybind/mgr/osd_perf_query/**
-  - src/pybind/mgr/osd_support/**
-  - src/pybind/mgr/pg_autoscaler/**
-  - src/pybind/mgr/progress/**
   - src/ceph_osd.cc
   - src/ceph_mon.cc
   - src/blk/**
@@ -144,7 +87,6 @@ core:
   - src/erasure-code/**
   - src/kv/**
   - src/librados/**
-  - src/mgr/**
   - src/mon/**
   - src/msg/**
   - src/os/**
@@ -167,15 +109,6 @@ crimson:
   - src/test/crimson/**
   - qa/suites/crimson-rados/**
   - src/seastar/**
-
-dashboard:
-  - src/pybind/mgr/dashboard/**
-  - qa/suites/rados/dashboard/**
-  - qa/tasks/mgr/test_dashboard.py
-  - qa/tasks/mgr/dashboard/**
-  - monitoring/**
-  - doc/mgr/dashboard.rst
-  - doc/dev/developer_guide/dash-devel.rst
 
 cephfs:
   - doc/cephfs/**
@@ -208,11 +141,6 @@ cephfs:
   - src/mon/MDSMonitor.*
   - src/mon/FSCommands.*
   - src/pybind/cephfs/**
-  - src/pybind/mgr/mds_autoscaler/**
-  - src/pybind/mgr/mirroring/**
-  - src/pybind/mgr/snap_schedule/**
-  - src/pybind/mgr/status/**
-  - src/pybind/mgr/volumes/**
   - src/test/client/**
   - src/test/fs/**
   - src/test/libcephfs/**
@@ -260,7 +188,6 @@ rbd:
   - src/krbd.cc
   - src/librbd/**
   - src/ocf/**
-  - src/pybind/mgr/rbd_support/**
   - src/pybind/rbd/**
   - src/rbd*
   - src/rbd*/**
@@ -289,13 +216,9 @@ nvmeof:
   - qa/tasks/nvmeof.py
   - qa/workunits/nvmeof/**
   - src/ceph_nvmeof_monitor_client.cc
-  - src/cephadm/cephadmlib/daemons/nvmeof.py
   - src/messages/MNVMeofGw*
   - src/mon/NVMeofGw*
   - src/nvmeof/**
-  - src/pybind/mgr/cephadm/services/nvmeof.py
-  - src/pybind/mgr/cephadm/templates/services/nvmeof/**
-  - src/pybind/mgr/nvmeof/**
   - src/tools/ceph-dencoder/nvmeof*
 
 rgw:
@@ -303,7 +226,6 @@ rgw:
   - qa/tasks/kafka*
   - qa/tasks/rgw*
   - qa/tasks/s3*
-  - src/pybind/mgr/rgw/**
   - src/cls/cmpomap/**
   - src/cls/fifo/**
   - src/cls/otp/**
@@ -325,57 +247,20 @@ rgw:
 ceph-volume:
   - src/ceph-volume/**
   - doc/ceph-volume/**
-  - src/python-common/ceph/deployment/drive_group.py
-  - src/python-common/ceph/deployment/drive_selection/**
 
 tests:
   - qa/**
   - src/test/**
 
 nfs:
-  - src/pybind/mgr/nfs/**
-  - src/pybind/mgr/cephadm/services/nfs.py
-  - src/pybind/mgr/cephadm/templates/services/nfs/ganesha.conf.j2
-  - src/pybind/mgr/dashboard/controllers/nfs.py
-  - src/pybind/mgr/dashboard/tests/test_nfs.py
   - qa/tasks/cephfs/test_nfs.py
-  - doc/mgr/nfs.rst
   - doc/cephfs/nfs.rst
-  - doc/cephadm/nfs.rst
   - doc/radosgw/nfs.rst
   - doc/dev/vstart-ganesha.rst
 
 smb:
-  - src/pybind/mgr/smb/**
-  - src/pybind/mgr/cephadm/services/smb.py
-  - src/pybind/mgr/cephadm/tests/services/test_smb.py
-  - src/pybind/mgr/dashboard/controllers/smb.py
-  - src/pybind/mgr/dashboard/tests/test_smb.py
   - qa/tasks/smb.py
   - qa/workunits/smb/**
-  - qa/suites/orch/cephadm/smb/**
-  - doc/mgr/smb.rst
-  - doc/cephadm/services/smb.rst
-
-monitoring:
-  - doc/cephadm/monitoring.rst
-  - src/pybind/mgr/cephadm/services/monitoring.py
-  - src/pybind/mgr/cephadm/templates/services/alertmanager/**
-  - src/pybind/mgr/cephadm/templates/services/grafana/**
-  - src/pybind/mgr/cephadm/templates/services/prometheus/**
-  - src/pybind/mgr/dashboard/ci/check_grafana_dashboards.py
-  - src/pybind/mgr/prometheus/**
-  - monitoring/**  
- 
-telemetry:
-  - doc/mgr/telemetry.rst
-  - qa/suites/upgrade/telemetry-upgrade/**
-  - qa/workunits/test_telemetry_pacific.sh
-  - qa/workunits/test_telemetry_pacific_x.sh
-  - qa/workunits/test_telemetry_quincy.sh
-  - qa/workunits/test_telemetry_quincy_x.sh
-  - src/pybind/mgr/telemetry/**
-  - src/telemetry/**
 
 script:
   - src/script/**

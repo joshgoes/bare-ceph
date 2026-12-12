@@ -50,7 +50,6 @@ function TEST_repeer_on_down_acting_member_coming_back() {
     local num_osds=6
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i || return 1
@@ -153,7 +152,6 @@ function TEST_ceph_pg_repeer_on_simple_ec_and_rep_pools() {
   local OSDS=3
 
   run_mon $dir a || return 1
-  run_mgr $dir x || return 1
   export CEPH_ARGS
 
   for osd in $(seq 0 $(expr $OSDS - 1))

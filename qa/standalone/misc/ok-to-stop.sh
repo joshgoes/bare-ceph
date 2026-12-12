@@ -210,7 +210,6 @@ function TEST_0_mds() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON_A "
 
     run_mon $dir a --public-addr=$CEPH_MON_A || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_mds $dir a || return 1
 
@@ -243,7 +242,6 @@ function TEST_0_osd() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON_A "
 
     run_mon $dir a --public-addr=$CEPH_MON_A || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -308,7 +306,6 @@ function TEST_0_osd_last_acting_outside_set() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON_A "
 
     run_mon $dir a --public-addr=$CEPH_MON_A || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

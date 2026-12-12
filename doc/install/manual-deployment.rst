@@ -10,7 +10,7 @@
 
 Deploy a Ceph cluster by hand, without :term:`cephadm`, when you develop a
 deployment tool or cannot use cephadm. For production clusters, use the
-recommended method, :ref:`cephadm <cephadm_deploying_new_cluster>`.
+recommended method, cephadm.
 :ref:`install-overview` lists all methods.
 
 Prerequisites

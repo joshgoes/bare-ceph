@@ -2381,7 +2381,7 @@ Major Changes from Mimic
 
 - *Dashboard*:
 
-  The :ref:`mgr-dashboard` has gained a lot of new functionality:
+  The ``mgr-dashboard`` has gained a lot of new functionality:
 
   * Support for multiple users / roles
   * SSO (SAMLv2) for user authentication
@@ -2498,8 +2498,7 @@ Major Changes from Mimic
 
 - *Misc*:
 
-  * Ceph has a new set of :ref:`orchestrator modules
-    <orchestrator-cli-module>` to directly interact with external
+  * Ceph has a new set of orchestrator modules to directly interact with external
     orchestrators like ceph-ansible, DeepSea, Rook, or simply ssh via
     a consistent CLI (and, eventually, Dashboard) interface.
 

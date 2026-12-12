@@ -2721,7 +2721,7 @@ Upgrading non-cephadm clusters
    If you cluster is running Octopus (15.2.x) or later, you might choose
    to first convert it to use cephadm so that the upgrade to Quincy
    is automated (see above).  For more information, see
-   :ref:`cephadm-adoption`.
+   ``cephadm-adoption``.
 
 #. Set the ``noout`` flag for the duration of the upgrade. (Optional,
    but recommended.):
@@ -2867,7 +2867,7 @@ Upgrading non-cephadm clusters
 #. Consider transitioning your cluster to use the cephadm deployment
    and orchestration framework to simplify cluster management and
    future upgrades.  For more information on converting an existing
-   cluster to cephadm, see :ref:`cephadm-adoption`.
+   cluster to cephadm, see ``cephadm-adoption``.
 
 Post-upgrade
 ~~~~~~~~~~~~

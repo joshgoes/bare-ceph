@@ -195,10 +195,7 @@ Management and Orchestration
 .. toctree::
    :maxdepth: 2
 
-   cephadm/index
    ceph-volume/index
-
-.. note:: See :doc:`/dev/developer_guide/dash-devel` for dashboard documentation.
 
 Performance
 ===========

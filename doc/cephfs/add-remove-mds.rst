@@ -2,11 +2,11 @@
 
 .. warning:: The material on this page is to be used only for manually setting
    up a Ceph cluster. If you intend to use an automated tool such as
-   :doc:`/cephadm/index` to set up a Ceph cluster, do not use the
+   ``/cephadm/index`` to set up a Ceph cluster, do not use the
    instructions on this page.
 
 .. note:: If you are certain that you know what you are doing and you intend to
-   manually deploy MDS daemons, see :doc:`/cephadm/services/mds/` before
+   manually deploy MDS daemons, see ``/cephadm/services/mds/`` before
    proceeding.
 
 ============================

@@ -133,7 +133,6 @@ function TEST_backfill_sizeup() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
@@ -182,7 +181,6 @@ function TEST_backfill_sizeup_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -230,7 +228,6 @@ function TEST_backfill_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -278,7 +275,6 @@ function TEST_backfill_down_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -329,7 +325,6 @@ function TEST_backfill_out2() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -389,7 +384,6 @@ function TEST_backfill_sizeup4_allout() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -442,7 +436,6 @@ function TEST_backfill_remapped() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -515,7 +508,6 @@ function TEST_backfill_ec_all_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -569,7 +561,6 @@ function TEST_backfill_ec_prim_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -619,7 +610,6 @@ function TEST_backfill_ec_down_all_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -708,7 +698,6 @@ function TEST_backfill_ec_down_out() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

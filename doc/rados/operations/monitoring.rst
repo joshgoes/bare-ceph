@@ -109,7 +109,7 @@ Each daemon in the Ceph cluster maintains a log of events, and the Ceph cluster
 itself maintains a *cluster log* that records high-level events about the
 entire Ceph cluster. These events are logged on the Monitor hosts, by default
 to ``/var/log/ceph/ceph.log`` or, in a cluster that cephadm manages, to
-journald (see :ref:`cephadm-logs`), and they can be monitored via the command
+journald (see ``cephadm-logs``), and they can be monitored via the command
 line.
 
 To follow the cluster log, run the following command:
@@ -676,7 +676,7 @@ installed from packages, the sockets are in ``/var/run/ceph``. In a cluster
 that cephadm manages, they are in ``/var/run/ceph/<fsid>`` on the host, and
 inside the daemon's container they appear under ``/var/run/ceph``. To run
 ``ceph daemon`` in the container, first enter it with a command of the
-following form (see :ref:`cephadm-admin-socket`):
+following form (see ``cephadm-admin-socket``):
 
 .. prompt:: bash #
 

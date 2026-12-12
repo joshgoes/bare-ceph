@@ -127,8 +127,8 @@ the Ceph repository, instead of these legacy images:
 Additional Resources
 ====================
 
-- :ref:`cephadm-airgap`
-- :doc:`/cephadm/upgrade`
+- ``cephadm-airgap``
+- ``/cephadm/upgrade``
 - :ref:`start-platforms`
 - `Containerfile of quay.io/ceph/ceph`_
 

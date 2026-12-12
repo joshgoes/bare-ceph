@@ -7,7 +7,7 @@
 .. note:: cephadm is not available on FreeBSD, so manual deployment is
    necessary on that platform. Note that FreeBSD is not supported by the core
    Ceph effort. On Linux, the recommended method is
-   :ref:`cephadm <cephadm_deploying_new_cluster>` instead of the procedures
+   cephadm instead of the procedures
    described here.
 
 This page describes how to bring up a Ceph cluster on FreeBSD: a first

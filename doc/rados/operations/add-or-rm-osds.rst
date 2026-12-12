@@ -7,7 +7,7 @@
 .. note:: The procedures on this page are for clusters that are not
    managed by cephadm. In a cephadm-managed cluster, OSDs are added
    and removed through the orchestrator: see
-   :ref:`cephadm-deploy-osds` and :ref:`cephadm-osd-removal`. Using
+   ``cephadm-deploy-osds`` and ``cephadm-osd-removal``. Using
    the procedures below on a cephadm-managed cluster will conflict
    with the orchestrator's own management of the daemons.
 
@@ -207,7 +207,7 @@ Replacing an OSD
 ----------------
 
 .. note:: On a cluster managed by cephadm, replace OSDs with the orchestrator
-   instead: see :ref:`cephadm-replacing-an-osd`.
+   instead: see ``cephadm-replacing-an-osd``.
 
 Sometimes OSDs need to be replaced: for example, when a disk fails, or when an
 administrator wants to reprovision an OSD in a way that cannot be done in
@@ -378,7 +378,7 @@ the drain is complete when the command lists no PGs. The ``PGS`` column of
 ``RAW USE``, and ``%USE``, show zeros for an OSD that is ``out``, so they
 cannot show how much data remains. If you use ``ceph orch osd rm`` to remove
 OSDs, run ``ceph orch osd rm status`` instead, as described in
-:ref:`cephadm-osd-removal`.
+``cephadm-osd-removal``.
 
 .. note:: Under certain conditions, the action of taking ``out`` an OSD
    might lead CRUSH to encounter a corner case in which some PGs remain stuck

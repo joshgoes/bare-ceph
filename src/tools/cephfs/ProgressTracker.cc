@@ -2,27 +2,9 @@
 
 #include <fmt/format.h>
 #include <sys/ioctl.h>
+#include <unistd.h>
 
 #include <string_view>
-
-#include <boost/asio.hpp>
-#include <boost/system/error_code.hpp>
-#include <boost/process/v1.hpp>
-#include <boost/process/v1/child.hpp>
-#include <boost/process/v1/env.hpp>
-#include <boost/process/v1/environment.hpp>
-#include <boost/process/v1/io.hpp>
-#include <boost/process/v1/async_pipe.hpp>
-#include <boost/process/v1/pipe.hpp>
-#include <boost/process/v1/search_path.hpp>
-#include <boost/process/v1/start_dir.hpp>
-
-#include "common/ceph_context.h"
-#include "global/global_context.h"
-#include "include/cephfs/libcephfs.h"
-
-namespace bp = boost::process::v1;
-namespace asio = boost::asio;
 
 namespace {
 
@@ -90,7 +72,7 @@ ProgressTracker::start(uint64_t total)
   total_items.store(total);
   start_time = std::chrono::steady_clock::now();
   started = true;
-  last_console_update = last_progress_update = clock::now();
+  last_console_update = clock::now();
 }
 
 void
@@ -125,12 +107,6 @@ ProgressTracker::display_progress() const
   }
   display_progress_internal();
   last_console_update = clock::now();
-}
-
-std::string
-ProgressTracker::get_ceph_progress_event() const
-{
-  return fmt::format("{}_{}", operation_name, getpid());
 }
 
 std::string
@@ -173,117 +149,6 @@ ProgressTracker::get_completed_status() const
 }
 
 void
-ProgressTracker::update_ceph_progress_internal(
-    const std::string& message,
-    float progress,
-    bool force_update) const
-{
-  if (!enable_progress_update) {
-    return;
-  }
-  const auto ceph_path = bp::search_path("ceph");
-  if (ceph_path.empty()) {
-      std::cerr << "Warning: \"ceph\" not found on PATH."
-                << std::endl;
-    enable_progress_update = false;
-    return;
-  }
-
-  // Check how long since the last update
-  const time_point now = clock::now();
-  if (!force_update &&
-      (now - last_progress_update) < progress_refresh_interval) {
-    return;
-  }
-
-  // Set CEPH_CONF from the current runtime configuration if available
-  auto env = boost::this_process::environment();
-  try {
-    const std::string conf_path =
-        g_conf().get_conf_path(); // g_conf().get_val<std::string>("conf");
-    if (!conf_path.empty()) {
-      env["CEPH_CONF"] = conf_path;
-    }
-  } catch (...) {
-    std::cerr << "Warning: Failed to retrieve CEPH_CONF path in "
-                 "update_ceph_progress_internal."
-              << std::endl;
-    // If the config value isn't available, leave CEPH_CONF unchanged
-  }
-
-  try {
-    // Create io_context for async operations
-    asio::io_context io_context;
-
-    // Async buffer for process output
-    std::future<std::string> output_future;
-    asio::streambuf output_buffer;
-
-    // Launch process with async pipe
-    bp::async_pipe merged_pipe(io_context);
-
-    bp::child ceph_cmd(
-        ceph_path, "mgr", "cli", "update_progress_event",
-        get_ceph_progress_event(), operation_name + ": " + message,
-        std::to_string(progress), "--add-to-ceph-s",
-        (bp::std_out & bp::std_err) > merged_pipe,
-        env,
-        io_context);
-
-    // Asynchronously read all output
-    std::string output;
-    std::function<void(const boost::system::error_code&, std::size_t)> read_handler;
-    read_handler = [&](const boost::system::error_code& ec, std::size_t bytes_transferred) {
-      if (!ec && bytes_transferred > 0) {
-        std::string chunk(
-            asio::buffers_begin(output_buffer.data()),
-            asio::buffers_begin(output_buffer.data()) + bytes_transferred);
-        output.append(chunk);
-        output_buffer.consume(bytes_transferred);
-
-        // Continue reading
-        asio::async_read(merged_pipe, output_buffer,
-                        asio::transfer_at_least(1), read_handler);
-      } else if (ec == asio::error::eof) {
-        // End of stream - normal completion
-      } else if (ec) {
-        // Other error
-        std::cerr << "Error reading ceph command output: " << ec.message() << std::endl;
-      }
-    };
-
-    // Start async read
-    asio::async_read(merged_pipe, output_buffer,
-                    asio::transfer_at_least(1), read_handler);
-
-    // Run io_context to completion
-    io_context.run();
-
-    // Wait for process to complete
-    ceph_cmd.wait();
-
-    if (auto ret = ceph_cmd.exit_code()) {
-      if (ret == ENOTSUP) {
-        static std::once_flag enotsup_msg;
-        std::call_once(enotsup_msg, [&output]() {
-          std::cerr << output << std::endl;
-        });
-      } else {
-        std::cout << output << std::endl;
-        enable_progress_update = false;
-      }
-    }
-  } catch (bp::process_error& ec) {
-    std::cerr << ec.what() << std::endl;
-  } catch (std::exception& ex) {
-    std::cerr << "Exception in update_ceph_progress_internal: " << ex.what() << std::endl;
-  }
-
-  last_progress_update = clock::now();
-}
-
-
-void
 ProgressTracker::display_progress_internal() const
 {
   std::lock_guard<std::mutex> lock(display_mutex);
@@ -292,7 +157,6 @@ ProgressTracker::display_progress_internal() const
 
   std::string progress_status = get_progress_status(progress);
   write_console_line(fmt::format("Processed {}", progress_status));
-  update_ceph_progress_internal(progress_status, progress);
 }
 
 void
@@ -305,7 +169,6 @@ ProgressTracker::display_final_summary() const
   std::lock_guard<std::mutex> lock(display_mutex);
   std::string completed_status = get_completed_status();
   write_console_line(fmt::format("Completed {}! Processed {}", operation_name, completed_status), false);
-  update_ceph_progress_internal(completed_status, 100.0, true);
 }
 
 float

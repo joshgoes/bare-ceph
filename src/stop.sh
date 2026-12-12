@@ -31,10 +31,6 @@ else
 fi
 conf_fn="$CEPH_CONF_PATH/ceph.conf"
 
-if [ -z "$CEPHADM" ]; then
-  CEPHADM="${CEPH_BIN}/cephadm"
-fi
-
 MYUID=$(id -u)
 MYNAME=$(id -nu)
 
@@ -76,13 +72,6 @@ maybe_kill() {
     esac
 }
 
-do_killcephadm() {
-    local FSID=$($CEPH_BIN/ceph -c $conf_fn fsid)
-    if [ -n "$FSID" ]; then
-        sudo $CEPHADM rm-cluster --fsid $FSID --force
-    fi
-}
-
 do_umountall() {
     #VSTART_IP_PORTS is of the format as below
     #"[v[num]:IP:PORT/0,v[num]:IP:PORT/0][v[num]:IP:PORT/0,v[num]:IP:PORT/0]..."
@@ -116,17 +105,15 @@ do_umountall() {
     fi
 }
 
-usage="usage: $0 [all] [mon] [mds] [osd] [rgw] [nfs] [--crimson] [--cephadm]\n"
+usage="usage: $0 [all] [mon] [mds] [osd] [rgw] [nfs] [--crimson]\n"
 
 stop_all=1
 stop_mon=0
 stop_mds=0
 stop_osd=0
-stop_mgr=0
 stop_rgw=0
 stop_ganesha=0
 ceph_osd=ceph-osd
-stop_cephadm=0
 
 while [ $# -ge 1 ]; do
     case $1 in
@@ -135,10 +122,6 @@ while [ $# -ge 1 ]; do
             ;;
         mon | ceph-mon )
             stop_mon=1
-            stop_all=0
-            ;;
-        mgr | ceph-mgr )
-            stop_mgr=1
             stop_all=0
             ;;
         mds | ceph-mds )
@@ -159,10 +142,6 @@ while [ $# -ge 1 ]; do
             ;;
         --crimson)
             ceph_osd=crimson-osd
-            ;;
-        --cephadm)
-            stop_cephadm=1
-            stop_all=0
             ;;
         * )
             printf "$usage"
@@ -193,14 +172,8 @@ if [ $stop_all -eq 1 ]; then
             echo "WARNING: Some rbd images are still mapped!" >&2
         fi
     fi
-
-    daemons="$(sudo $CEPHADM ls 2> /dev/null)"
-    if [ $? -eq 0 -a "$daemons" != "[]" ]; then
-        do_killcephadm
-    fi
-
     # killing processes
-    to_kill="$ceph_osd ceph-mon ceph-mds ceph-mgr radosgw lt-radosgw apache2 ganesha.nfsd cephfs-top cephfs-mirror rbd-mirror"
+    to_kill="$ceph_osd ceph-mon ceph-mds radosgw lt-radosgw apache2 ganesha.nfsd cephfs-mirror rbd-mirror"
     since_kill=0
     for step in 0 1 1 2 3 5 8; do
         sleep $step
@@ -229,17 +202,8 @@ else
     [ $stop_mon -eq 1 ] && do_killall ceph-mon
     [ $stop_mds -eq 1 ] && do_killall ceph-mds
     [ $stop_osd -eq 1 ] && do_killall $ceph_osd
-    [ $stop_mgr -eq 1 ] && do_killall ceph-mgr
     [ $stop_ganesha -eq 1 ] && do_killall ganesha.nfsd
     [ $stop_rgw -eq 1 ] && do_killall radosgw lt-radosgw apache2
-    [ $stop_cephadm -eq 1 ] && do_killcephadm
-fi
-
-# Remove the Prometheus/Grafana containers of monitoring/crimson/vstart-monitoring.sh
-# (the data volumes stay)
-if [ $stop_all -eq 1 ] && [ -f "$PWD/crimson-monitoring/env" ]; then
-    STATE_DIR="$PWD/crimson-monitoring" \
-        "$(dirname "$0")/../monitoring/crimson/vstart-monitoring.sh" stop || true
 fi
 
 # Check whether the --crimson-balance-cpu option was used, if so remove any auxiliary files left:

@@ -40,7 +40,6 @@ function TEST_copy_from() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -68,7 +67,6 @@ function TEST_copy_from_over_omap_recovers_omap() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in 0 1 2 ; do
         run_osd $dir $id || return 1
     done

@@ -51,9 +51,6 @@ TEST_stretched_cluster_failover_add_three_osds(){
     ceph mon set election_strategy connectivity
     ceph mon add disallowed_leader e
 
-    run_mgr $dir x || return 1
-    run_mgr $dir y || return 1
-    run_mgr $dir z || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
@@ -174,9 +171,6 @@ TEST_ec_stretched_cluster_failover_add_three_osds(){
     ceph mon set election_strategy connectivity
     ceph mon add disallowed_leader e
 
-    run_mgr $dir x || return 1
-    run_mgr $dir y || return 1
-    run_mgr $dir z || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do

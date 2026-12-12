@@ -26,7 +26,7 @@ function run() {
     # Parse --debug and --noremove flags (may appear anywhere in the argument list).
     # --debug:    append --debug to CRIMSON_EXTRA_OPTS so only run_crimson_osd
     #             picks it up.  Must NOT go into EXTRA_OPTS because run_mon,
-    #             run_mgr, etc. pass EXTRA_OPTS to ceph-mon/ceph-mgr which do
+    #             etc. pass EXTRA_OPTS to ceph-mon which does
     #             not accept a bare --debug flag (they require --debug-<subsystem>).
     # --noremove: set NOREMOVE=1 so teardown() in ceph-helpers.sh skips "rm -fr $dir".
     local new_args=()
@@ -102,7 +102,6 @@ function TEST_recover_unexpected() {
 
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore || return 1
     run_crimson_osd $dir 1 --osd_objectstore=seastore || return 1
     run_crimson_osd $dir 2 --osd_objectstore=seastore || return 1

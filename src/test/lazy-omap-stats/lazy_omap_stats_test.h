@@ -45,11 +45,6 @@ class LazyOmapStatsTest
     unsigned total_keys = 0;
   } conf;
 
-  typedef enum {
-    TARGET_MON,
-    TARGET_MGR
-  } CommandTarget;
-
   LazyOmapStatsTest(LazyOmapStatsTest&) = delete;
   void operator=(LazyOmapStatsTest) = delete;
   void init(const int argc, const char** argv);
@@ -75,13 +70,11 @@ class LazyOmapStatsTest
   void check_pg_ls();
   const std::string get_output(
       std::string&& command = R"({"prefix": "pg dump"})",
-      const bool silent = false,
-      const CommandTarget target = CommandTarget::TARGET_MGR);
+      const bool silent = false);
   const std::string get_output(
       const std::string& command,
-      const bool silent = false,
-      const CommandTarget target = CommandTarget::TARGET_MGR) {
-    return get_output(std::string(command), silent, target);  // delegate to rvalue version
+      const bool silent = false) {
+    return get_output(std::string(command), silent);  // delegate to rvalue version
   }
   void get_pool_id(const std::string& pool);
   std::map<std::string, std::string> get_scrub_stamps();

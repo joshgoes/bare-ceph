@@ -35,7 +35,7 @@ daemon.
      - ``ceph orch ps --daemon_type osd --daemon_id 12``
      - ``sudo systemctl status ceph-osd@12``
    * - Stop every Ceph daemon on a host
-     - Put the host into maintenance mode (see :ref:`cephadm-maintenance-mode`),
+     - Put the host into maintenance mode (see ``cephadm-maintenance-mode``),
        or run ``sudo systemctl stop ceph-{fsid}.target`` on the host
      - ``sudo systemctl stop ceph\*.service ceph\*.target``
    * - Start every Ceph daemon on a host
@@ -47,7 +47,7 @@ daemon.
      - ``sudo systemctl enable ceph-osd@12``
 
 In a cluster managed by cephadm, ``ceph orch ps`` lists the names of the
-daemons. See :ref:`cephadm-daemon-control`, which also covers starting and
+daemons. See ``cephadm-daemon-control``, which also covers starting and
 stopping all of the daemons of a service.
 
 In a cluster installed from packages, the unit of a daemon is

@@ -1786,7 +1786,7 @@ Upgrading Non-cephadm Clusters
 
 #. Consider transitioning your cluster to use the cephadm deployment and orchestration framework to simplify
    cluster management and future upgrades. For more information on converting an existing cluster to cephadm,
-   see :ref:`cephadm-adoption`.
+   see ``cephadm-adoption``.
 
 Post-upgrade
 ------------

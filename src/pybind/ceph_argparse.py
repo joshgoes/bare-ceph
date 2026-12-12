@@ -43,7 +43,6 @@ class Flag:
     NOFORWARD = (1 << 0)
     OBSOLETE = (1 << 1)
     DEPRECATED = (1 << 2)
-    MGR = (1 << 3)
     POLL = (1 << 4)
     HIDDEN = (1 << 5)
 
@@ -531,10 +530,6 @@ class CephName(CephArgtype):
         if s == '*':
             self.val = s
             return
-        elif s == "mgr":
-            self.nametype = "mgr"
-            self.val = s
-            return
         elif s == "mon":
             self.nametype = "mon"
             self.val = s
@@ -543,7 +538,7 @@ class CephName(CephArgtype):
             raise ArgumentFormat('CephName: no . in {0}'.format(s))
         else:
             t, i = s.split('.', 1)
-            if t not in ('osd', 'mon', 'client', 'mds', 'mgr'):
+            if t not in ('osd', 'mon', 'client', 'mds'):
                 raise ArgumentValid('unknown type ' + t)
             if t == 'osd':
                 if i != '*':
@@ -1311,9 +1306,6 @@ def validate(args: List[str],
             print(save_exception[0], 'not valid: ', save_exception[1], file=sys.stderr)
         raise ArgumentError("unused arguments: " + str(myargs))
 
-    if flags & Flag.MGR:
-        d['target'] = ('mon-mgr', '')
-
     if flags & Flag.POLL:
         d['poll'] = True
 
@@ -1438,7 +1430,7 @@ def find_cmd_target(childargs: List[str]) -> Tuple[str, Optional[str]]:
     should be sent to a monitor or an osd.  We do this before even
     asking for the 'real' set of command signatures, so we can ask the
     right daemon.
-    Returns ('osd', osdid), ('pg', pgid), ('mgr', '') or ('mon', '')
+    Returns ('osd', osdid), ('pg', pgid), or ('mon', '')
     """
     sig = parse_funcsig(['tell', {'name': 'target', 'type': 'CephName'}])
     try:
@@ -1578,7 +1570,7 @@ def send_command(cluster,
                  verbose: Optional[bool] = False) -> Tuple[int, bytes, str]:
     """
     Send a command to a daemon using librados's
-    mon_command, osd_command, mgr_command, or pg_command.  Any bulk input data
+    mon_command, osd_command, or pg_command.  Any bulk input data
     comes in inbuf.
 
     Returns (ret, outbuf, outs); ret is the return code, outbuf is
@@ -1597,24 +1589,6 @@ def send_command(cluster,
                       file=sys.stderr)
             ret, outbuf, outs = run_in_thread(
                 cluster.osd_command, int(osdid), cmd, inbuf, timeout=timeout)
-
-        elif target[0] == 'mgr':
-            name = ''     # non-None empty string means "current active mgr"
-            if len(target) > 1 and target[1] is not None:
-                name = target[1]
-            if verbose:
-                print('submit {0} to {1} name {2}'.format(cmd, target[0], name),
-                      file=sys.stderr)
-            ret, outbuf, outs = run_in_thread(
-                cluster.mgr_command, cmd, inbuf, timeout=timeout, target=name)
-
-        elif target[0] == 'mon-mgr':
-            if verbose:
-                print('submit {0} to {1}'.format(cmd, target[0]),
-                      file=sys.stderr)
-            ret, outbuf, outs = run_in_thread(
-                cluster.mgr_command, cmd, inbuf, timeout=timeout)
-
         elif target[0] == 'pg':
             pgid = target[1]
             # pgid will already be in the command for the pg <pgid>

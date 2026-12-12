@@ -30,7 +30,7 @@
  * helpstring: displays in CLI help, API help (nice if it refers to
  *             parameter names from signature, 40-a few hundred chars)
  * modulename: the monitor module or daemon this applies to:
- *             mds, osd, pg (osd), mon, auth, log, config-key, mgr
+ *             mds, osd, pg (osd), mon, auth, log, config-key
  * req perms:  required permission in that modulename space to execute command
  *             this also controls what type of REST command is accepted
  *
@@ -425,7 +425,7 @@ COMMAND("log name=logtext,type=CephString,n=N",
 COMMAND("log last "
         "name=num,type=CephInt,range=1,req=false "
         "name=level,type=CephChoices,strings=debug|info|sec|warn|error,req=false "
-        "name=channel,type=CephChoices,strings=*|cluster|audit|cephadm,req=false",
+        "name=channel,type=CephChoices,strings=*|cluster|audit,req=false",
 	"print last few lines of the cluster log",
 	"mon", "r")
 

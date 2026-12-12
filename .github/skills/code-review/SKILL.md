@@ -181,7 +181,7 @@ to persistent state and public contracts as high-risk areas.
 - For progress reporting, metrics, and status output, verify that values are meaningful,
   timely enough for the contract, and not misleading during restart, retry, or partial
   completion.
-- For CLI, REST, configuration, and dashboard changes, check defaults, validation,
+- For CLI, REST, and configuration changes, check defaults, validation,
   permissions, output/schema compatibility, error messages, help text, and documentation.
 - Update user-facing documentation, man pages, release notes, or upgrade notes when
   the change alters a user-visible contract. Do not require documentation churn for
@@ -368,7 +368,7 @@ to mechanically mention in every review.
 
 ### Concurrency, asynchronous work, and object lifetime
 
-Especially in C++ and manager modules, inspect ownership and lifetime across asynchronous
+Especially in C++ daemons, inspect ownership and lifetime across asynchronous
 operations:
 
 - Can a callback run after its owner, service, connection, module, or referenced object
@@ -421,8 +421,8 @@ pattern, then follow the subsystem's synchronization model.
 - Check return values, status codes, and error conversions. Ensure callers do not
   continue as though an operation succeeded after a failure.
 - Check cleanup after partial operations, including rollback or retry where required.
-- Validate data at trust boundaries: client requests, monitor commands, manager module
-  inputs, configuration, decoded messages, and external metadata.
+- Validate data at trust boundaries: client requests, monitor commands,
+  configuration, decoded messages, and external metadata.
 - Do not rely on assertions to validate untrusted or routinely fallible input.
 - Check integer bounds, signed/unsigned conversions, units, empty/null values, and
   malformed or unexpectedly large inputs where relevant.
@@ -452,7 +452,7 @@ applies to every patch.
 - Check upgrade compatibility for older daemons and clients consuming updated maps
   and commands.
 - For CephX, verify that service tickets are bound to the expected service identity and
-  secret. A MON ticket must not be accepted as an OSD/MDS/MGR ticket, or vice versa, and
+  secret. A MON ticket must not be accepted as an OSD/MDS ticket, or vice versa, and
   caps for one service must not be inherited when another service has no explicit grant.
 - Check ticket expiration against wall-clock/current time and consider replay after
   expiry, capability revocation, secret rotation, and changes to ticket TTL.
@@ -477,38 +477,6 @@ applies to every patch.
 - For CRUSH or placement changes, check deterministic mapping and compatibility of
   rules, tunables, and existing cluster maps.
 
-### MGR and Python manager modules
-
-- Check module initialization, activation, standby/active transitions, shutdown, and
-  unload behavior, including outstanding background work and callbacks.
-- Check command registration, input validation, permissions, return values, and
-  compatibility of command output consumed by scripts or other services.
-- Check manager caches, notifications, remote module calls, and orchestrator interfaces.
-  Follow the interface contract and neighboring implementations rather than assuming
-  one implementation detail is universal.
-- For unauthenticated callback/receiver routes, verify why authentication is exempted,
-  restrict the reachable network surface, validate the payload, and enforce body-size,
-  rate, and retention limits. Do not retain arbitrary request data indefinitely in
-  process-global lists or queues.
-- Treat received alerts and notification payloads as untrusted input. Preserve source
-  identity so forged notifications cannot be presented as genuine monitoring events.
-- Verify permissions on dashboard and manager operations server-side; a read-only role
-  must not reach mutating or repair actions through alternate parameters or filters.
-- Check exception handling: expected operational failures should be clear; broad
-  exception handling must not hide partial failure or leave stale state.
-- For subprocesses, check arguments, timeouts, exit status, output size, and cleanup.
-- Check configuration options and user-visible module behavior are documented.
-
-#### Cephadm specific
-- Changes to config hashes, dependency lists or specs trigger daemon redeploys.
-  Unintended redeploys on upgrade, one-time or recurring, are regressions.
-- Spec and stored-state format changes need a migrations.py step and must still read
-  old stored specs.
-- During upgrades, the mgr module and the cephadm binary can be at different versions.
-  New binary flags and arguments must be gated.
-- Watch serve() loop cost per host and daemon, and remote calls made per refresh cycle.
-- Treat serve.py, upgrade.py, module.py, cert_mgr.py and the agent as high-risk files.
-
 ### MDS and CephFS
 
 - Check inode, dentry, directory-fragment, capability, lease, and journal invariants.
@@ -517,7 +485,7 @@ applies to every patch.
 - Check ordering and consistency between metadata operations and client-visible
   results.
 - For volume and subvolume operations, check clone/cancel/purge lifecycles, persisted
-  metadata, indexes, snapshots, retained snapshots, and behavior across manager/MDS
+  metadata, indexes, snapshots, retained snapshots, and behavior across MDS
   restart.
 
 ### RBD and librbd

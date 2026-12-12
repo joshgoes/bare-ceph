@@ -12,7 +12,7 @@
    own management of the daemons. Two sections also serve cephadm-managed
    clusters: `Using cephadm to change the public network`_, and the monitor
    map steps of :ref:`rados-mon-remove-from-unhealthy`, which
-   :ref:`cephadm-restore-quorum` uses.
+   ``cephadm-restore-quorum`` uses.
 
 It is possible to add Monitors to a running cluster as long as redundancy is
 maintained. To bootstrap a Monitor, see :ref:`manual-deployment`

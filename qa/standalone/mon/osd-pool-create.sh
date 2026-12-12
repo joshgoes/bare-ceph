@@ -385,7 +385,6 @@ function check_pool_priority() {
     EXTRA_OPTS="--debug_allow_any_pool_priority=true"
     export EXTRA_OPTS
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -411,7 +410,6 @@ function check_pool_priority() {
     # Restart everything so mon converts the priorities
     kill_daemons $dir
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     activate_osd $dir 0 || return 1
     activate_osd $dir 1 || return 1
     activate_osd $dir 2 || return 1
@@ -464,7 +462,6 @@ function TEST_osd_pool_create_migrate_from() {
 
   setup $dir || return 1
   run_mon $dir a || return 1
-  run_mgr $dir x || return 1
   for id in $(seq 0 2); do
     run_osd $dir $id || return 1
   done
@@ -524,16 +521,6 @@ function TEST_osd_pool_create_migrate_from() {
   sleep 2
   
   grep "pool pg_num change is disabled; you must unset nopgchange flag for the pool first" $dir/mon.a.log || return 1
-
-  #check that the daemonServer was blocked from changing the pg_num on the two
-  #pools involved in the migration
-  SRC_POOL_ID=$(ceph osd dump | grep " '$SRC_POOL_NAME' " | awk '{print $2}')
-  TGT_POOL_ID=$(ceph osd dump | grep " '$TGT_POOL_NAME' " | awk '{print $2}')
-  echo "Source pool id: $SRC_POOL_ID"
-  echo "Target pool id: $TGT_POOL_ID"
-  
-  grep "Pool $SRC_POOL_ID has the flag NOPGCHANGE so will be skipped" $dir/mgr.x.log || return 1
-  grep "Pool $TGT_POOL_ID has the flag NOPGCHANGE so will be skipped" $dir/mgr.x.log || return 1
 
   teardown $dir || return 1
 }

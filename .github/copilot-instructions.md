@@ -14,7 +14,6 @@ Ceph is a scalable distributed storage system providing object, block, and file 
 - **MON (Monitor)**: Cluster membership and state (`src/mon/`)
 - **OSD (Object Storage Daemon)**: Data storage and replication (`src/osd/`)
 - **MDS (Metadata Server)**: CephFS metadata (`src/mds/`)
-- **MGR (Manager)**: Cluster management and monitoring (`src/mgr/`)
 - **RGW (RADOS Gateway)**: Object storage API (S3/Swift) (`src/rgw/`)
 - **Client Libraries**: librados, librbd, libcephfs (`src/librados/`, `src/librbd/`, etc.)
 
@@ -142,32 +141,30 @@ ninja vstart  # Builds minimal required components
 - Follow PEP-8 strictly for new code
 - Multiple `tox.ini` files exist for Python linting (mypy, flake8, pylint):
   - `src/pybind/tox.ini` (includes mypy type checking)
-  - `src/cephadm/tox.ini`
   - `src/ceph-volume/tox.ini`
-  - `src/python-common/tox.ini`
   - `qa/tox.ini`
 - Run Python tests with `tox` in the relevant directory before submitting
 
 ### Commit Messages
 - **Title Format:** `<subsystem>: <imperative mood description>` (max 72 chars)
-  - Examples: `mon: add perf counter for finisher`, `doc/mgr: fix typo`
+  - Examples: `mon: add perf counter for finisher`, `doc/rados: fix typo`
 - **Body:** Explain both "what" changed and "why", not just "what" changed
 - **Required:** `Signed-off-by: Your Name <email@example.com>` (use `git commit -s`)
 - **Optional:** `Fixes: http://tracker.ceph.com/issues/XXXXX` (before Signed-off-by)
 
 **Common Subsystems:**
-- Core daemons: `mon`, `osd`, `mds`, `mgr`, `rgw`
+- Core daemons: `mon`, `osd`, `mds`, `rgw`
 - Client libraries: `rados`, `rbd`, `librados`, `librbd`, `libcephfs`
-- Filesystems: `cephfs`, `cephfs-shell`, `cephfs-top`
-- Management: `mgr/dashboard`, `mgr/orchestrator`, `mgr/telemetry`, `cephadm`, `ceph-volume`
+- Filesystems: `cephfs`, `cephfs-shell`
+- Storage tools: `ceph-volume`, `ceph-exporter`
 - Storage backends: `bluestore`, `objectstore`, `rocksdb`
 - Core libraries: `common`, `global`, `msg`, `auth`, `crush`, `osdc`
 - Erasure coding: `erasure-code`, `cls`
 - Testing/QA: `qa`, `qa/suites`, `qa/tasks`
 - Build/Infrastructure: `build`, `cmake`, `debian`, `rpm`, `doc`, `admin`
 - Tools: `tools`, `rbd-mirror`, `rbd-nbd`, `ceph-fuse`
-- Other: `crimson`, `pybind`, `python-common`, `compressor`, `crypto`
-- Use path-based prefix for subdirectories: `mgr/dashboard`, `qa/suites`, `src/pybind`
+- Other: `crimson`, `pybind`, `compressor`, `crypto`
+- Use path-based prefix for subdirectories: `mon/pgstat`, `qa/suites`, `src/pybind`
 
 ## Common Build Patterns
 
@@ -235,7 +232,6 @@ ceph/
 │   ├── mon/               # Monitor daemon
 │   ├── osd/               # OSD daemon
 │   ├── mds/               # MDS daemon
-│   ├── mgr/               # Manager daemon
 │   ├── rgw/               # RADOS Gateway
 │   ├── client/            # Client-side code
 │   ├── common/            # Common utilities
@@ -306,7 +302,7 @@ Ceph has two distinct workflows for submitting changes:
 
 **PR Title Format:**
 - Use `<subsystem>: <description>` format
-- Examples: `osd: fix memory leak in BlueStore`, `mgr/dashboard: add user management UI`
+- Examples: `osd: fix memory leak in BlueStore`, `mon: add PGMap digest check`
 
 **PR Description:**
 - Summarize the PR as a whole
@@ -341,7 +337,7 @@ ctest -R <relevant_tests>
    - Format: `<branch>: <subsystem>: <description>`
    - Examples: 
      - `nautilus: osd: fix memory leak in BlueStore`
-     - `squid: mgr/dashboard: fix user permissions bug`
+     - `squid: rados: fix pool stats calculation`
      - `tentacle: mon: prevent election storm`
 3. **Milestone**: Set PR milestone to the target stable branch name (e.g., milestone = "nautilus")
 4. **Cherry-pick requirements**:

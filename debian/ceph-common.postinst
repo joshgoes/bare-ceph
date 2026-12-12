@@ -81,7 +81,6 @@ case "$1" in
            chmod u=rwx,g=rx,o= $SERVER_HOME
        fi
        if ! dpkg-statoverride --list /var/log/ceph >/dev/null; then
-           # take care not to touch cephadm log subdirs
            chown $SERVER_USER:$SERVER_GROUP /var/log/ceph
            chown $SERVER_USER:$SERVER_GROUP /var/log/ceph/*.log* || true
            # members of group ceph can log here, but cannot remove

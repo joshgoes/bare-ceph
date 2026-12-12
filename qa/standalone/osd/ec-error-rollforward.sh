@@ -26,7 +26,6 @@ function run() {
 function TEST_ec_error_rollforward() {
     local dir=$1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

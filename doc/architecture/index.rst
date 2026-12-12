@@ -62,7 +62,6 @@ server needs CPU, RAM, and network for them. See
 .. rubric:: Next Steps
 
 - :ref:`ceph-cluster-components`
-- :ref:`quick-start-cephadm`
 
 .. rubric:: Additional Resources
 

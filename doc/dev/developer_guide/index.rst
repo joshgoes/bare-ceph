@@ -21,8 +21,6 @@ Contributing to Ceph: A Guide for Developers
    Tests: Integration Tests (Teuthology) <testing_integration_tests/index>
    Tests: Running Tests (Locally) <running-tests-locally>
    Tests: Windows <tests-windows>
-   Ceph Dashboard Developer Documentation (formerly HACKING.rst) <dash-devel>
    Tracing Developer Documentation <jaegertracing>
-   Cephadm Developer Documentation  <../cephadm/index>
    Debugging with GDB <debugging-gdb>
    AI Coding Assistants <ai-coding-assistants>

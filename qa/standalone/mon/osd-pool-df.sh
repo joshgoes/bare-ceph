@@ -44,7 +44,6 @@ function TEST_ceph_df() {
     run_osd $dir 3 || return 1
     run_osd $dir 4 || return 1
     run_osd $dir 5 || return 1
-    run_mgr $dir x || return 1
 
     profile+=" plugin=jerasure"
     profile+=" technique=reed_sol_van"
@@ -80,7 +79,6 @@ function TEST_stretched_cluster_ceph_df() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))

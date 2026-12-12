@@ -33,7 +33,6 @@ function TEST_bluestore() {
     CEPH_ARGS+="--bluestore_allocation_from_file=$((RANDOM % 2)) "
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     osd_pid0=$(cat $dir/osd.0.pid)
     run_osd $dir 1 || return 1
@@ -355,7 +354,6 @@ function TEST_bluestore2() {
     CEPH_ARGS+="--bluestore_debug_enforce_settings=ssd "
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     osd_pid0=$(cat $dir/osd.0.pid)
 
@@ -417,7 +415,6 @@ function TEST_bluestore_expand() {
     CEPH_ARGS+="--bluestore_debug_enforce_settings=ssd "
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     osd_pid0=$(cat $dir/osd.0.pid)
 
@@ -498,7 +495,6 @@ function TEST_bluestore_expand_online() {
     CEPH_ARGS+="--bluestore_fsck_on_mount=true "
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     osd_pid0=$(cat $dir/osd.0.pid)
     run_osd $dir 1 || return 1
@@ -584,7 +580,6 @@ function TEST_bluestore_expand_with_allocmap_recovery() {
     CEPH_ARGS+="--bluestore_allocation_from_file=1 "
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     osd_pid0=$(cat $dir/osd.0.pid)
 

@@ -105,7 +105,6 @@ if tags.has('man'):             # noqa: F821
                          'glossary.rst',
                          'release*.rst',
                          'api/*',
-                         'cephadm/*',
                          'cephfs/*',
                          'dev/*',
                          'governance.rst',
@@ -113,7 +112,6 @@ if tags.has('man'):             # noqa: F821
                          'install/*',
                          'mon/*',
                          'rados/*',
-                         'mgr/*',
                          'ceph-volume/*',
                          'radosgw/*',
                          'rbd/*',
@@ -225,41 +223,11 @@ def generate_state_diagram(input_paths, output_path):
 
     return process
 
-
-# mocking ceph_module offered by ceph-mgr. `ceph_module` is required by
-# mgr.mgr_module
-class Dummy(object):
-    def __getattr__(self, _):
-        return lambda *args, **kwargs: None
-
-
-class Mock(object):
-    __all__ = []
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def __call__(self, *args, **kwargs):
-        return Mock()
-
-    @classmethod
-    def __getattr__(cls, name):
-        mock = type(name, (Dummy,), {})
-        mock.__module__ = __name__
-        return mock
-
-
-# autodoc options
-sys.modules['ceph_module'] = Mock()
-
 if build_with_rtd:
     autodoc_mock_imports = ['ceph']
-    pybinds = ['pybind/mgr',
-               'python-common']
+    pybinds = []
 else:
-    pybinds = ['pybind',
-               'pybind/mgr',
-               'python-common']
+    pybinds = ['pybind']
 
 for c in pybinds:
     pybind = os.path.join(top_level, 'src', c)
@@ -274,8 +242,6 @@ openapi_logger.setLevel(logging.WARNING)
 ceph_confval_imports = glob.glob(os.path.join(top_level,
                                               'src/common/options',
                                               '*.yaml.in'))
-ceph_confval_mgr_module_path = 'src/pybind/mgr'
-ceph_confval_mgr_python_path = 'src/pybind'
 
 # handles edit-on-github and old version warning display
 def setup(app):

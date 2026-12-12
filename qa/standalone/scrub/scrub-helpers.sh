@@ -246,7 +246,6 @@ function standard_scrub_cluster() {
     set +x
 
     run_mon $dir a --osd_pool_default_size=$pool_default_size || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     local ceph_osd_args="--osd_deep_scrub_randomize_ratio=0 \
             --osd_scrub_interval_randomize_ratio=0 \
@@ -331,7 +330,6 @@ function crimson_standard_scrub_cluster() {
     set +x
 
     run_mon $dir a --osd_pool_default_size=$pool_default_size || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     # Apply critical Crimson configurations
     ceph config set mon mon_osd_reporter_subtree_level osd || return 1

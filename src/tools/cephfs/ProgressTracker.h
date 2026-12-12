@@ -111,14 +111,12 @@ public:
   }
 
   void
-  set_enable_progress_update(bool val) const
+  set_enable_progress_update(bool) const
   {
-    enable_progress_update = val;
   }
 
-  void set_progress_update_interval(const duration& interval)
+  void set_progress_update_interval(const duration&)
   {
-    progress_refresh_interval = std::chrono::duration_cast<duration>(interval);
   }
 
 private:
@@ -134,16 +132,6 @@ private:
    * - Called by display_progress() when sufficient progress has been made.
    */
   void display_progress_internal() const;
-
-  /**
-   * Build a unique progress event identifier for Ceph mgr progress.
-   *
-   * Format:
-   * - "<operation_name>_<pid>"
-   *
-   * @return string identifier suitable for Ceph "update_progress_event".
-   */
-  std::string get_ceph_progress_event() const;
 
   /**
    * Build a human-readable status line of the current progress.
@@ -167,29 +155,6 @@ private:
    */
   std::string get_completed_status() const;
 
-
-  /**
-   * Push the current progress status to Ceph mgr.
-   *
-   * Behavior:
-   * - No-ops if progress updates are disabled or the 'ceph' binary is not found.
-   * - Rate-limited by progress_refresh_interval.
-   * - Spawns a child process to call:
-   *   ceph mgr cli update_progress_event <event> "<title>: <status>" <percent> --add-to-ceph-s
-   *
-   * Thread-safety:
-   * - Reads atomics for processed/total counts.
-   * - Uses internal timestamps for rate limiting.
-   *
-   * @param message      Human-readable status to include in the event payload.
-   * @param progress     Progress percentage (0-100).
-   * @param force_update If true, bypass the rate limiter and send the update immediately.
-  */
-  void update_ceph_progress_internal(
-      const std::string& message,
-      float progress,
-      bool force_update = false) const;
-
   /**
    * Number of items processed so far.
    * Atomic to support updates from multiple threads.
@@ -210,7 +175,7 @@ private:
 
   /**
    * Short description of the tracked operation (e.g., "scan_extents").
-   * Appears in console output and Ceph progress events.
+   * Appears in console output.
    */
   std::string operation_name;
 
@@ -235,24 +200,6 @@ private:
    */
   static constexpr duration console_refresh_interval =
       std::chrono::duration_cast<duration>(std::chrono::seconds(1));
-
-  /**
-   * Timestamp of the last Ceph mgr progress update.
-   * Used to throttle external progress event updates.
-   */
-  mutable time_point last_progress_update{time_point::min()};
-
-  /**
-   * Enables sending progress updates to the Ceph mgr.
-   * Disabled automatically if prerequisites are not met.
-   */
-  mutable bool enable_progress_update{false};
-
-  /**
-   * Minimum time interval between Ceph mgr progress updates.
-   */
-  duration progress_refresh_interval =
-      std::chrono::duration_cast<duration>(std::chrono::seconds(5));
 };
 
 #endif // PROGRESS_TRACKER_H

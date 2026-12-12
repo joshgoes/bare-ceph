@@ -127,7 +127,6 @@ function TEST_put_get() {
     # quorum should form
     wait_for_quorum 300 3 || return 1
 
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

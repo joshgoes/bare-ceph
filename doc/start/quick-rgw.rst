@@ -16,8 +16,7 @@ to try object storage on a new cluster. For day-to-day gateway management, see
 Prerequisites
 =============
 
-- A running Ceph cluster that is managed by cephadm and that reports
-  ``HEALTH_OK``. :ref:`quick-start-cephadm` creates one.
+- A running Ceph cluster that reports ``HEALTH_OK``.
 - A client host that has version 2 of the `AWS CLI`_ installed and that can
   reach the cluster hosts over the network. The client can be a host of the
   Ceph cluster.
@@ -130,7 +129,7 @@ Troubleshooting
   the daemon is not ``running`` after a few minutes, run ``ceph health
   detail`` to see why. If the output says that the port is already in use,
   run the ``ceph orch apply rgw`` command again with another ``--port``. See
-  also :doc:`cephadm troubleshooting </cephadm/troubleshooting>`.
+  also cephadm troubleshooting.
 - If ``curl`` cannot connect, or ``aws`` reports ``Could not connect to the
   endpoint URL``, check the host and the port in the output of ``ceph orch ps
   --daemon-type rgw``. Then check that no firewall between the client and the
@@ -148,7 +147,7 @@ Next Steps
 ==========
 
 - Run more than one gateway, and put a load balancer in front of them. See
-  :ref:`cephadm-deploy-rgw` and :ref:`orchestrator-haproxy-service-spec`.
+  ``cephadm-deploy-rgw`` and :ref:`orchestrator-haproxy-service-spec`.
 - Manage users, keys, and quotas. See :ref:`radosgw-admin-guide`.
 - Use the S3 API from an application. See :ref:`radosgw s3`.
 
@@ -156,7 +155,7 @@ Additional Resources
 ====================
 
 - :ref:`object-gateway`
-- :ref:`cephadm-deploy-rgw`
+- ``cephadm-deploy-rgw``
 - :ref:`radosgw-admin-guide`
 
 .. _AWS CLI: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html

@@ -139,7 +139,7 @@ For the I/O scheduler setting per drive type, see
 Deployment Method
 =================
 
-Deploy Ceph as containers with :ref:`cephadm <cephadm>`. Package installs
+Deploy Ceph as containers with cephadm. Package installs
 (``.deb``, ``.rpm``) are still supported, but containers let you upgrade
 Ceph independently of the host's packages.
 
@@ -171,7 +171,7 @@ Additional Resources
 
 - :ref:`hardware-recommendations`
 - `Ceph Releases (general)`_
-- :ref:`cephadm_deploying_new_cluster`
+- ``cephadm_deploying_new_cluster``
 
 .. _CentOS: https://www.centos.org/cl-vs-cs/
 .. _Debian_b: https://www.debian.org/releases/bookworm/

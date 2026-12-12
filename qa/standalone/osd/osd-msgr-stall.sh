@@ -43,7 +43,6 @@ function TEST_stalled_cluster_connection_is_reset() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
 

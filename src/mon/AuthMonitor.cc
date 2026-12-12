@@ -251,8 +251,7 @@ void _generate_bootstrap_keys(
     { "admin", {
       { "mon", _encode_cap("allow *") },
       { "osd", _encode_cap("allow *") },
-      { "mds", _encode_cap("allow *") },
-      { "mgr", _encode_cap("allow *") }
+      { "mds", _encode_cap("allow *") }
     } },
     { "bootstrap-osd", {
       { "mon", _encode_cap("allow profile bootstrap-osd") }
@@ -262,9 +261,6 @@ void _generate_bootstrap_keys(
     } },
     { "bootstrap-mds", {
       { "mon", _encode_cap("allow profile bootstrap-mds") }
-    } },
-    { "bootstrap-mgr", {
-      { "mon", _encode_cap("allow profile bootstrap-mgr") }
     } },
     { "bootstrap-rbd", {
       { "mon", _encode_cap("allow profile bootstrap-rbd") }
@@ -1361,8 +1357,7 @@ int AuthMonitor::validate_osd_new(
 
   map<string,bufferlist> cephx_caps = {
     { "osd", _encode_cap("allow *") },
-    { "mon", _encode_cap("allow profile osd") },
-    { "mgr", _encode_cap("allow profile osd") }
+    { "mon", _encode_cap("allow profile osd") }
   };
   map<string,bufferlist> lockbox_caps = {
     { "mon", _encode_cap("allow command \"config-key get\" "
@@ -2550,21 +2545,6 @@ bool AuthMonitor::_upgrade_format_to_luminous()
     }
   }
 
-  // add bootstrap key if it does not already exist
-  // (might have already been get-or-create'd by
-  //  ceph-create-keys)
-  EntityName bootstrap_mgr_name;
-  int r = bootstrap_mgr_name.from_str("client.bootstrap-mgr");
-  ceph_assert(r);
-  if (!mon.contains(bootstrap_mgr_name)) {
-
-    EntityName name = bootstrap_mgr_name;
-    EntityAuth auth;
-    encode("allow profile bootstrap-mgr", auth.caps["mon"]);
-    auth.key.create(g_ceph_context, CEPH_CRYPTO_AES256KRB5);
-    add_entity(name, auth);
-    changed = true;
-  }
   return changed;
 }
 

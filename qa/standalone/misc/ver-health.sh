@@ -124,8 +124,6 @@ function TEST_check_version_health_2() {
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
-    run_mgr $dir x || return 1
-    run_mgr $dir y || return 1
     run_mds $dir m || return 1
     run_mds $dir n || return 1
 
@@ -138,7 +136,7 @@ function TEST_check_version_health_2() {
     ceph_debug_version_for_testing=01.00.00-gversion-test run_mon $dir b --mon_warn_older_version_delay=0
     # XXX: Manager doesn't seem to use the test specific config for version
     #kill_daemons $dir KILL mgr.x
-    #ceph_debug_version_for_testing=02.00.00-gversion-test run_mgr $dir x
+    #ceph_debug_version_for_testing=02.00.00-gversion-test run_mon $dir x
     kill_daemons $dir KILL mds.m
     ceph_debug_version_for_testing=01.00.00-gversion-test run_mds $dir m
 

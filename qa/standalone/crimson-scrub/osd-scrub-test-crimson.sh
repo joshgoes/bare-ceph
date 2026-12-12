@@ -25,7 +25,7 @@ function run() {
     # Parse --debug and --noremove flags (may appear anywhere in the argument list).
     # --debug:    append --debug to CRIMSON_EXTRA_OPTS so only run_crimson_osd
     #             picks it up.  Must NOT go into EXTRA_OPTS because run_mon,
-    #             run_mgr, etc. pass EXTRA_OPTS to ceph-mon/ceph-mgr which do
+    #             etc. pass EXTRA_OPTS to ceph-mon which does
     #             not accept a bare --debug flag (they require --debug-<subsystem>).
     # --noremove: set NOREMOVE=1 so teardown() in ceph-helpers.sh skips "rm -fr $dir".
     local new_args=()
@@ -119,7 +119,6 @@ function TEST_scrub_test() {
 
     run_mon $dir a --osd_pool_default_size=3 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     # Crimson-specific OSD arguments
     local ceph_osd_args="--osd_objectstore=seastore "
@@ -222,7 +221,6 @@ function TEST_interval_changes() {
     # This min scrub interval results in 30 seconds backoff time
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_crimson_osd $dir $osd --osd_objectstore=seastore --osd_scrub_min_interval=$min_interval --osd_scrub_max_interval=$max_interval --osd_scrub_interval_randomize_ratio=0 || return 1
@@ -286,7 +284,6 @@ function _scrub_abort() {
 
     run_mon $dir a --osd_pool_default_size=3 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
         run_crimson_osd $dir $osd --osd_objectstore=seastore \
@@ -412,7 +409,6 @@ function TEST_scrub_permit_time() {
 
     run_mon $dir a --osd_pool_default_size=3 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     local scrub_begin_hour=$(date -d '2 hour ago' +"%H" | sed 's/^0//')
     local scrub_end_hour=$(date -d '1 hour ago' +"%H" | sed 's/^0//')
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -461,7 +457,6 @@ function TEST_pg_dump_objects_scrubbed() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_crimson_osd $dir $osd --osd_objectstore=seastore || return 1
@@ -505,7 +500,6 @@ function TEST_scrub_large_pg_bluestore() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_crimson_osd $dir $osd --osd_objectstore=bluestore || return 1
@@ -576,7 +570,6 @@ function TEST_just_deep_scrubs() {
     # Setup cluster
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     # Start Crimson OSDs with scrub configuration
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -665,7 +658,6 @@ function TEST_dump_scrub_schedule() {
 
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     # Crimson-specific OSD arguments
     # Include scrub time settings directly in OSD args to avoid config change before ShardServices init
@@ -797,7 +789,6 @@ function crimson_standard_scrub_wpq_cluster() {
 
     run_mon $dir a --osd_pool_default_size=$pool_default_size || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
 
     local ceph_osd_args="--osd_objectstore=seastore \
             --osd_deep_scrub_randomize_ratio=0 \

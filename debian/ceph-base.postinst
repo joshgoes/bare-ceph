@@ -39,8 +39,6 @@ case "$1" in
 		chown "${SERVER_USER}:${SERVER_GROUP}" "${DIR}"
 	    fi
 	done
-
-	chown "${SERVER_USER}:${SERVER_GROUP}" -R /var/lib/ceph/crash/*;
     ;;
     abort-upgrade|abort-remove|abort-deconfigure)
 	:

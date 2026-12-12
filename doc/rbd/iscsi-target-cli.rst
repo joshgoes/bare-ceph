@@ -45,7 +45,7 @@ to the *Installing* section:
    The Ceph configuration files must exist on the iSCSI gateway node
    under ``/etc/ceph/``.
 
-#. Install and configure the :ref:`Ceph command-line interface <cephadm-enable-cli>`
+#. Install and configure the Ceph command-line interface
 
 #. If needed, open TCP ports 3260 and 5000 on the firewall.
 

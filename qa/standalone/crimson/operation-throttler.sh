@@ -90,7 +90,6 @@ function test_throttle_backfill() {
 
     run_mon $dir a --osd_pool_default_size=3 \
         --osd_pool_default_min_size=2 --osd_pool_default_crimson=true || return 1
-    run_mgr $dir x || return 1
     local id
     for id in 0 1 2 3; do
         run_crimson_osd $dir $id --osd-objectstore=cyanstore \

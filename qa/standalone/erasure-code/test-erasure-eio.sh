@@ -32,7 +32,6 @@ function run() {
     for func in $funcs ; do
         setup $dir || return 1
         run_mon $dir a || return 1
-	run_mgr $dir x || return 1
 	create_pool rbd 4 || return 1
 
         # check that erasure code plugins are preloaded

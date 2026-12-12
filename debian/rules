@@ -47,13 +47,10 @@ extraopts += -DWITH_JAEGER=ON
 extraopts += -DWITH_SYSTEM_JERASURE=ON
 extraopts += -DWITH_SYSTEM_UTF8PROC=ON
 extraopts += -DWITH_OCF=ON -DWITH_LTTNG=ON
-extraopts += -DWITH_MGR_DASHBOARD_FRONTEND=OFF
 extraopts += -DWITH_PYTHON3=3
 extraopts += -DWITH_CEPHFS_JAVA=ON
 extraopts += -DWITH_CEPHFS_SHELL=ON
 extraopts += -DWITH_SYSTEMD=ON -DCEPH_SYSTEMD_ENV_DIR=/etc/default
-extraopts += -DWITH_GRAFANA=ON
-extraopts += -DCEPHADM_BUNDLED_DEPENDENCIES=deb
 extraopts += -DWITH_RBD_SSD_CACHE=ON
 # Debian still targets the x86-64 baseline, so give up the hardware CRC32C.
 extraopts += -DROCKSDB_PORTABLE=ON
@@ -82,12 +79,12 @@ override_dh_dwz:
 endif
 
 # for python3-${pkg} packages
-py3_bindings := rados cephfs rbd rgw ceph-argparse ceph-common
+py3_bindings := rados cephfs rbd rgw ceph-argparse
 # for packages with its own py3dist-overrides files, those file should be named
 # like ${pkg}.requires
 py3_overrides_packages := $(basename $(notdir $(wildcard debian/*.requires)))
 # for python3 applications, the package name is used as it is
-py3_packages := cephfs-shell cephfs-top cephadm
+py3_packages := cephfs-shell
 
 %:
 	dh $@ --buildsystem=cmake+ninja --with javahelper,python3 --parallel
@@ -107,9 +104,6 @@ override_dh_auto_install:
 	install -D -m 644 etc/sysctl/90-ceph-osd.conf $(DESTDIR)/etc/sysctl.d/30-ceph-osd.conf
 	install -D -m 440 sudoers.d/ceph-smartctl $(DESTDIR)/etc/sudoers.d/ceph-smartctl
 	install -D -m 755 src/tools/rbd_nbd/rbd-nbd_quiesce $(DESTDIR)/usr/libexec/rbd-nbd/rbd-nbd_quiesce
-
-	install -m 644 -D monitoring/ceph-mixin/prometheus_alerts.yml $(DESTDIR)/etc/prometheus/ceph/ceph_default_alerts.yml
-	install -m 644 -D monitoring/ceph-mixin/dashboards_out/* ${DESTDIR}/etc/grafana/dashboards/ceph-dashboard
 
 # doc/changelog is a directory, which confuses dh_installchangelogs
 override_dh_installchangelogs:
@@ -137,7 +131,6 @@ override_dh_installsystemd:
 override_dh_strip:
 	dh_strip -pceph-mds --dbg-package=ceph-mds-dbg
 	dh_strip -pceph-fuse --dbg-package=ceph-fuse-dbg
-	dh_strip -pceph-mgr --dbg-package=ceph-mgr-dbg
 	dh_strip -pceph-exporter --dbg-package=ceph-exporter-dbg
 	dh_strip -pceph-mon --dbg-package=ceph-mon-dbg
 	dh_strip -pceph-osd --dbg-package=ceph-osd-dbg
@@ -188,12 +181,7 @@ override_dh_python3:
 	dh_python3 -p ceph-fuse --shebang=/usr/bin/python3
 	dh_python3 -p ceph-volume --shebang=/usr/bin/python3
 
-# match the RPM's %attr(0700,root,root) for the cephadm invoker
-override_dh_fixperms:
-	dh_fixperms
-	chmod 0700 debian/cephadm/usr/libexec/cephadm_invoker.py
-
 # do not run tests
 override_dh_auto_test:
 
-.PHONY: override_dh_autoreconf override_dh_auto_configure override_dh_auto_clean override_dh_auto_install override_dh_installlogrotate override_dh_installinit override_dh_strip override_dh_fixperms override_dh_auto_test
+.PHONY: override_dh_autoreconf override_dh_auto_configure override_dh_auto_clean override_dh_auto_install override_dh_installlogrotate override_dh_installinit override_dh_strip override_dh_auto_test

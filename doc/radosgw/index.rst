@@ -43,7 +43,6 @@ Configuration
 .. toctree::
    :maxdepth: 1
 
-   Deploying with cephadm <../cephadm/services/rgw>
    Config Reference <config-ref>
    HTTP Frontends <frontends>
    Configuring Pools <pools>

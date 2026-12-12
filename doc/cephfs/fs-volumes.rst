@@ -52,7 +52,7 @@ already exist, these pool names can be passed to the ``ceph fs`` command so that
 volume is created using these existing pools.
 
 MDS services for the new CephFS filesystem (volume) may be deployed using the
-orchestrator. See :doc:`/mgr/orchestrator`.
+orchestrator. See ``/mgr/orchestrator``.
 
 When using the cephadm orchestrator, an example service spec might look
 like the following, which assumes that the new volume is named ``zac`` and
@@ -73,15 +73,15 @@ cluster nodes:
    # echo validate the placement then run
    # ceph orch apply -i /tmp/mds.zac.spec
 
-See also :ref:`orchestrator-cli-cephfs` for more information
+See also ``orchestrator-cli-cephfs`` for more information
 regarding placement.
 
 When the cluster is running Ceph Tentacle (20.2.0) or later, one may condense these
 commands, placing and deploying MDS daemons for the filesystem using a Ceph Manager
-orchestrator module (cephadm or Rook). See :doc:`/mgr/orchestrator`.
+orchestrator module (cephadm or Rook). See ``/mgr/orchestrator``.
 ``<vol_name>`` is the volume name (an arbitrary string). ``[placement]`` is an
-optional string that specifies the :ref:`orchestrator-cli-placement-spec` for
-the MDS. See also :ref:`orchestrator-cli-cephfs` for more examples of
+optional string that specifies the ``orchestrator-cli-placement-spec`` for
+the MDS. See also ``orchestrator-cli-cephfs`` for more examples of
 placement.
 
 .. prompt:: bash #

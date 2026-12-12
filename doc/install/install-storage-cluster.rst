@@ -10,7 +10,7 @@
 
 Install the Ceph packages with APT or DNF, or install a Ceph build.
 :term:`Hosts <Host>` that :term:`cephadm` manages do not need these packages;
-see :ref:`cephadm_deploying_new_cluster`. Other deployment tools, such as
+see ``cephadm_deploying_new_cluster``. Other deployment tools, such as
 Juju, install the packages themselves.
 
 Prerequisites

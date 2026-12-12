@@ -56,9 +56,6 @@ _setup_stretch_uneven_cluster() {
     ceph mon set election_strategy connectivity
     ceph mon add disallowed_leader e
 
-    run_mgr $dir x || return 1
-    run_mgr $dir y || return 1
-    run_mgr $dir z || return 1
 
     local osd
     for osd in $(seq 0 $(expr $num_osds - 1))

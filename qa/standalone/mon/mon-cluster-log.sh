@@ -38,7 +38,6 @@ function TEST_cluster_log_level() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
 
     ceph config set mon.a mon_cluster_log_level debug
@@ -118,7 +117,6 @@ function TEST_journald_cluster_log_level() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
 
     ceph config set mon.a mon_cluster_log_level debug

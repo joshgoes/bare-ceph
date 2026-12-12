@@ -80,10 +80,10 @@
                 See :term:`Cluster Map`
 
 	Ceph Dashboard
-                :ref:`The Ceph Dashboard<mgr-dashboard>` is a built-in
+                The Ceph Dashboard is a built-in
                 web-based Ceph management and monitoring application through
                 which you can inspect and administer various resources within
-                the cluster. It is implemented as a :ref:`ceph-manager-daemon`
+                the cluster. It is implemented as a ``ceph-manager-daemon``
                 module.
 
 	Ceph File System
@@ -107,7 +107,7 @@
                 The collection of kernel modules that can be used to interact
                 with the Ceph Cluster (for example: ``ceph.ko``, ``rbd.ko``).
 
-	:ref:`Ceph Manager<ceph-manager-daemon>`
+	Ceph Manager
                 The Ceph manager daemon (ceph-mgr) is a daemon that runs
                 alongside monitor daemons to provide monitoring and interfacing
                 to external monitoring and management systems. Since the
@@ -204,7 +204,7 @@
                 The tool that deploys and manages a Ceph cluster as containers
                 on a set of hosts. ``cephadm bootstrap`` creates a new cluster
                 on one host, and the ``ceph orch`` commands then add hosts and
-                daemons through the orchestrator. See :ref:`cephadm`.
+                daemons through the orchestrator. See ``cephadm``.
 
 	CephX
                 The Ceph authentication protocol. CephX authenticates users and
@@ -262,11 +262,11 @@
                 attached directly to the computer accessing it, without passing
                 through a network.  Contrast with NAS and SAN.
 
-	:ref:`Dashboard<mgr-dashboard>`
+	Dashboard
                 A built-in web-based Ceph management and monitoring application
                 to administer various aspects and objects of the cluster. The
                 dashboard is implemented as a Ceph Manager module. See
-                :ref:`mgr-dashboard` for more details.
+                ``mgr-dashboard`` for more details.
 
 	Dashboard Module
                 Another name for :term:`Dashboard`.
@@ -274,8 +274,8 @@
 	Dashboard Plugin
                 The dashboard plugin was a Mimic-era web application that
                 visualized information and statistics about the Ceph cluster
-                using a web server hosted by the :ref:`Ceph
-                Manager<ceph-manager-daemon>`.
+                using a web server hosted by the Ceph
+                Manager.
 
                 See `the Mimic-era Dashboard Plugin documentation
                 <https://docs.ceph.com/en/mimic/mgr/dashboard/>`_.

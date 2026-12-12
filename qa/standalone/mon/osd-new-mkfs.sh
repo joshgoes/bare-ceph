@@ -30,7 +30,7 @@ function TEST_osd_new_then_immediate_mkfs() {
     # Real cephx: this is the auth path that raced in CI.
     ceph-authtool --create-keyring $dir/ceph.mon.keyring --gen-key -n mon. --cap mon 'allow *'
     ceph-authtool --create-keyring $dir/ceph.client.admin.keyring --gen-key -n client.admin \
-        --cap mon 'allow *' --cap osd 'allow *' --cap mgr 'allow *'
+        --cap mon 'allow *' --cap osd 'allow *'
     ceph-authtool $dir/ceph.mon.keyring --import-keyring $dir/ceph.client.admin.keyring
 
     local fsid=$(uuidgen)

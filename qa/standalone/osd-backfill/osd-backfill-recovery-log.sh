@@ -48,7 +48,6 @@ function _common_test() {
     local OSDS=6
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
     export EXTRA_OPTS=" $extra_opts"
 

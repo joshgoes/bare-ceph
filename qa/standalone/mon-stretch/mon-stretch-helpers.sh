@@ -63,7 +63,6 @@ function two_zone_cluster() {
     run_mon $dir b --public-addr $CEPH_MON_B || return 1
     run_mon $dir c --public-addr $CEPH_MON_C || return 1
     wait_for_quorum 300 3 || return 1
-    run_mgr $dir x || return 1
     for osd in $osds; do
         run_osd $dir $osd || return 1
     done
@@ -165,7 +164,6 @@ function zone_cluster() {
     run_mon $dir b --public-addr $CEPH_MON_B || return 1
     run_mon $dir c --public-addr $CEPH_MON_C || return 1
     wait_for_quorum 300 3 || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 7); do
         run_osd $dir $osd || return 1
     done

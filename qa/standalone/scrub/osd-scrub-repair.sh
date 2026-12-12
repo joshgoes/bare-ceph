@@ -95,7 +95,6 @@ function TEST_corrupt_and_repair_replicated() {
     local poolname=rbd
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -139,7 +138,6 @@ function TEST_allow_repair_during_recovery() {
     local poolname=rbd
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 --osd_scrub_during_recovery=false \
                    --osd_debug_pretend_recovery_active=true || return 1
     run_osd $dir 1 --osd_scrub_during_recovery=false \
@@ -331,7 +329,6 @@ function auto_repair_erasure_coded() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-auto-repair=true \
             --osd-deep-scrub-interval=5 \
             --osd-scrub-max-interval=5 \
@@ -445,7 +442,6 @@ function TEST_auto_repair_bluestore_tag() {
 
     # Launch a cluster with 3 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     # Set scheduler to "wpq" until there's a reliable way to query scrub states
     # with "--osd-scrub-sleep" set to 0. The "mclock_scheduler" overrides the
     # scrub sleep to 0 and as a result the checks in the test fail.
@@ -544,7 +540,6 @@ function TEST_auto_repair_bluestore_scrub() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0 \
@@ -600,7 +595,6 @@ function TEST_auto_repair_bluestore_failed() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0"
@@ -665,7 +659,6 @@ function TEST_auto_repair_bluestore_failed_norecov() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0"
@@ -719,7 +712,6 @@ function TEST_repair_stats() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0"
     for id in $(seq 0 $(expr $OSDS - 1)) ; do
@@ -790,7 +782,6 @@ function TEST_repair_stats_ec() {
 
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0"
     for id in $(seq 0 $(expr $OSDS - 1)) ; do
@@ -859,7 +850,6 @@ function corrupt_and_repair_jerasure() {
     local poolname=ecpool
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in $(seq 0 3) ; do
 	run_osd $dir $id || return 1
     done
@@ -886,7 +876,6 @@ function corrupt_and_repair_lrc() {
     local poolname=ecpool
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in $(seq 0 9) ; do
         run_osd $dir $id || return 1
     done
@@ -914,7 +903,6 @@ function unfound_erasure_coded() {
     local payload=ABCDEF
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in $(seq 0 3) ; do
         run_osd $dir $id || return 1
     done
@@ -948,7 +936,7 @@ function unfound_erasure_coded() {
     #
     # 3) check pg state
     #
-    # it may take a bit to appear due to mon/mgr asynchrony
+    # it may take a bit to appear due to mon stats asynchrony
     for f in `seq 1 60`; do
 	ceph -s | grep "1/1 objects unfound" && break
 	sleep 1
@@ -977,7 +965,6 @@ function list_missing_erasure_coded() {
     local poolname=ecpool
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in $(seq 0 2) ; do
         run_osd $dir $id || return 1
     done
@@ -1052,7 +1039,6 @@ function TEST_corrupt_scrub_replicated() {
     local total_objs=19
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -3739,7 +3725,6 @@ function corrupt_scrub_erasure() {
     local total_objs=7
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in $(seq 0 2) ; do
         run_osd $dir $id || return 1
     done
@@ -5936,7 +5921,6 @@ function TEST_periodic_scrub_replicated() {
     return 0
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0"
     run_osd $dir 0 $ceph_osd_args || return 1
@@ -6027,8 +6011,7 @@ function TEST_scrub_warning() {
     local conf_overdue_seconds=$(calc $i7_days + $i1_day + \( $i7_days \* $overdue \) )
     local pool_overdue_seconds=$(calc $i14_days + $i1_day + \( $i14_days \* $overdue \) )
 
-    run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x --mon_warn_pg_not_scrubbed_ratio=${overdue} --mon_warn_pg_not_deep_scrubbed_ratio=${overdue} || return 1
+    run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true --mon_warn_pg_not_scrubbed_ratio=${overdue} --mon_warn_pg_not_deep_scrubbed_ratio=${overdue} || return 1
     run_osd $dir 0 $ceph_osd_args --osd_scrub_backoff_ratio=0 || return 1
 
     for i in $(seq 1 $(expr $scrubs + $deep_scrubs))
@@ -6109,7 +6092,6 @@ function TEST_corrupt_snapset_scrub_rep() {
     local total_objs=2
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -6380,7 +6362,6 @@ function TEST_request_scrub_priority() {
     local PGS=8
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0"
     run_osd $dir 0 $ceph_osd_args || return 1
@@ -6442,7 +6423,6 @@ function TEST_dual_store_replicated_cluster() {
     local extr_dbg=1 # note: 3 and above leave some temp files around
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0 --osd_stats_update_period_not_scrubbing=3 "
     ceph_osd_args+="--osd_stats_update_period_scrubbing=2 --osd_op_queue=wpq --osd_scrub_auto_repair=0 "

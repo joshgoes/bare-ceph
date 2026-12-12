@@ -11,7 +11,7 @@
 Get Ceph, install it on each :term:`Ceph Node`, and deploy a cluster by hand,
 without :term:`cephadm`. The manual steps serve mainly as an example for
 people who develop deployment scripts with Chef, Juju, Puppet, and similar
-tools. For the recommended method, see :ref:`cephadm_deploying_new_cluster`.
+tools. For the recommended method, see ``cephadm_deploying_new_cluster``.
 
 .. toctree::
    :maxdepth: 1
@@ -76,7 +76,7 @@ required upgrade sequence and any release-specific steps.
   new features, bug fixes, and performance and security improvements.
 - `Ceph Releases (general)`_: the release cycle, and the releases from
   which an online, rolling upgrade is supported and tested.
-- :doc:`/cephadm/upgrade`: upgrade a cluster that cephadm manages.
+- ``/cephadm/upgrade``: upgrade a cluster that cephadm manages.
 
 Upgrading the Ceph packages on a host that cephadm does not manage does not
 restart any daemons: restart them yourself, in the order that the release
@@ -96,7 +96,7 @@ daemon on the host.
 
 - :ref:`install-overview`: every installation method, including cephadm and
   Rook.
-- :ref:`cephadm-adoption`: check whether an existing cluster can be
+- ``cephadm-adoption``: check whether an existing cluster can be
   converted to cephadm management, and convert it.
 - :ref:`os-recommendations`: the distributions and kernels that each Ceph
   release is built and tested on.

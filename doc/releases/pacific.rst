@@ -2494,13 +2494,13 @@ General
   Note that cephadm clusters may work on many other distributions,
   provided Python 3 and a recent version of Docker or Podman is
   available to manage containers.  For more information, see
-  :ref:`cephadm-host-requirements`.
+  ``cephadm-host-requirements``.
 
 
 Dashboard
 ~~~~~~~~~
 
-The :ref:`mgr-dashboard` brings improvements in the following management areas:
+The ``mgr-dashboard`` brings improvements in the following management areas:
 
 * Orchestrator/Cephadm:
 
@@ -2742,7 +2742,7 @@ Upgrading non-cephadm clusters
    If you cluster is running Octopus (15.2.x), you might choose
    to first convert it to use cephadm so that the upgrade to Pacific
    is automated (see above).  For more information, see
-   :ref:`cephadm-adoption`.
+   ``cephadm-adoption``.
 
 #. Set the ``noout`` flag for the duration of the upgrade. (Optional,
    but recommended.)::
@@ -2868,7 +2868,7 @@ Upgrading non-cephadm clusters
 #. Consider transitioning your cluster to use the cephadm deployment
    and orchestration framework to simplify cluster management and
    future upgrades.  For more information on converting an existing
-   cluster to cephadm, see :ref:`cephadm-adoption`.
+   cluster to cephadm, see ``cephadm-adoption``.
 
 
 Post-upgrade

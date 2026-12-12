@@ -11,7 +11,7 @@ In particular, the Ceph Object Gateway can now be configured to
 provide file-based access when embedded in the NFS-Ganesha NFS server.
 
 The simplest and preferred way of managing NFS-Ganesha clusters and RGW exports
-is using ``ceph nfs ...`` commands. See :doc:`/mgr/nfs` for more details.
+is using ``ceph nfs ...`` commands. See ``/mgr/nfs`` for more details.
 
 librgw
 ======

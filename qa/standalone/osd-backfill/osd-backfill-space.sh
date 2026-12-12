@@ -112,7 +112,6 @@ function TEST_backfill_test_simple() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -194,7 +193,6 @@ function TEST_backfill_test_multi() {
     local OSDS=20
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -297,7 +295,6 @@ function TEST_backfill_test_sametarget() {
     local OSDS=5
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -436,7 +433,6 @@ function TEST_backfill_multi_partial() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -563,7 +559,6 @@ function TEST_backfill_grow() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
@@ -640,7 +635,6 @@ function TEST_ec_backfill_simple() {
     local ecobjects=$(expr $objects / $k)
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -765,7 +759,6 @@ function TEST_ec_backfill_multi() {
     local ecobjects=$(expr $objects / $k)
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -884,7 +877,6 @@ function SKIP_TEST_ec_backfill_multi_partial() {
     local lastosd=$(expr $OSDS - 1)
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -1008,7 +1000,6 @@ function SKIP_TEST_ec_backfill_multi_partial() {
     local OSDS=6
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))
@@ -1127,7 +1118,6 @@ function TEST_ec_backfill_grow() {
     local ecobjects=$(expr $objects / $k)
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do

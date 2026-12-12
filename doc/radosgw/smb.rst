@@ -8,7 +8,7 @@ In particular, the Ceph Object Gateway can now be configured to
 provide file-based access when embedded in the SMB server.
 
 The simplest and preferred way of managing SMB clusters and RGW exports
-is using ``ceph smb ...`` commands. See :doc:`/mgr/smb` for more details.
+is using ``ceph smb ...`` commands. See ``/mgr/smb`` for more details.
 
 librgw
 ======
@@ -51,7 +51,7 @@ serving the SMB protocol, distinct from the standard HTTP/S3 daemon instances.
    The ``rgw-smb`` frontend is different from the SMB manager module. The SMB
    manager module provides SMB access to CephFS volumes via Samba containers,
    while the ``rgw-smb`` frontend provides direct SMB protocol access to RGW
-   object storage. See :doc:`/mgr/smb` for information about the SMB manager module.
+   object storage. See ``/mgr/smb`` for information about the SMB manager module.
 
 Configuration
 -------------
@@ -118,5 +118,5 @@ In this configuration:
    - SSL certificates are properly configured for HTTPS endpoints
    - Authentication mechanisms are appropriate for each protocol
 
-See :doc:`/mgr/smb` for detailed configuration and deployment information.
+See ``/mgr/smb`` for detailed configuration and deployment information.
 

@@ -754,76 +754,6 @@ Usage::
     ceph mon set_new_tiebreaker <name>
 
 
-mgr
----
-
-Ceph Manager daemon configuration and management.
-
-Subcommand ``dump`` dumps the latest MgrMap, which describes the active
-and standby Manager daemons.
-
-Usage::
-
-    ceph mgr dump
-
-Subcommand ``fail`` will mark a Manager daemon as failed, removing it
-from the Manager map. Without a name, it fails the active Manager daemon.
-If the failed daemon is the active Manager daemon, a standby will take its
-place.
-
-Usage::
-
-    ceph mgr fail [<name>]
-
-Subcommand ``module ls`` lists the Manager modules (plugins) and shows which
-are always on, which are enabled, and which are disabled.
-
-Usage::
-
-    ceph mgr module ls
-
-Subcommand ``module enable`` will enable a Manager module.  Available modules
-are included in MgrMap and visible via ``mgr dump``.
-
-Usage::
-
-    ceph mgr module enable <module>
-
-Subcommand ``module disable`` will disable an active Manager module. It
-refuses to disable an always-on module; see ``module force disable``.
-
-Usage::
-
-    ceph mgr module disable <module>
-
-Subcommand ``module force disable`` will disable an always-on Manager module.
-Because this disables operations and removes commands that other Ceph tools
-expect, the command requires ``--yes-i-really-mean-it``. Subcommand ``module
-enable`` turns the module back on.
-
-Usage::
-
-    ceph mgr module force disable <module> --yes-i-really-mean-it
-
-Subcommand ``metadata`` will report metadata about all Manager daemons or, if
-the name is specified, a single Manager daemon.
-
-Usage::
-
-    ceph mgr metadata [name]
-
-Subcommand ``versions`` will report a count of running daemon versions.
-
-Usage::
-
-    ceph mgr versions
-
-Subcommand ``count-metadata`` will report a count of any daemon metadata field.
-
-Usage::
-
-    ceph mgr count-metadata <field>
-
 .. _ceph-admin-osd:
 
 osd
@@ -1255,8 +1185,7 @@ upgraded for performance or other reasons.
 
 The command automatically determines a safe set of OSDs to upgrade found in the
 provided CRUSH bucket. If not all OSDs in the CRUSH bucket can be upgraded
-simultaneously, the command uses the config option
-``mgr_osd_upgrade_check_convergence_factor`` to progressively reduce the set of
+simultaneously, the command progressively reduces the set of
 OSDs to check until a safe set is found. Note that the default value is on the
 higher side to help determine an optimal set of OSDs to upgrade. A higher
 convergence factor will help maximize the number of OSDs to upgrade at the cost
@@ -2095,7 +2024,7 @@ Options
 
 .. option:: -W, --watch-channel
 
-   Watch live cluster changes on any channel (cluster, audit, cephadm, or * for all)
+   Watch live cluster changes on any channel (cluster, audit, or * for all)
 
 .. option:: --watch-debug
 

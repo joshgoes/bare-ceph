@@ -287,7 +287,6 @@ function test_kill_daemon() {
     local dir=$1
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
 
     name_prefix=osd
@@ -301,14 +300,6 @@ function test_kill_daemon() {
         ! kill_daemon $pidfile 0 1 || return 1
         #
         # killing just the osd and verify the mon still is responsive
-        #
-        kill_daemon $pidfile TERM || return 1
-    done
-
-    name_prefix=mgr
-    for pidfile in $(find $dir 2>/dev/null | grep $name_prefix'[^/]*\.pid') ; do
-        #
-        # kill the mgr
         #
         kill_daemon $pidfile TERM || return 1
     done
@@ -378,7 +369,6 @@ function test_kill_daemons() {
     local dir=$1
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     #
     # sending signal 0 won't kill the daemon
@@ -391,10 +381,6 @@ function test_kill_daemons() {
     # killing just the osd and verify the mon still is responsive
     #
     kill_daemons $dir TERM osd || return 1
-    #
-    # kill the mgr
-    #
-    kill_daemons $dir TERM mgr || return 1
     #
     # kill the mon and verify it cannot be reached
     #
@@ -667,32 +653,6 @@ EOF
 
 #######################################################################
 
-function run_mgr() {
-    local dir=$1
-    shift
-    local id=$1
-    shift
-    local data=$dir/$id
-
-    ceph config set mgr mgr_pool false --force
-    ceph-mgr \
-        --id $id \
-        $EXTRA_OPTS \
-	--osd-failsafe-full-ratio=.99 \
-        --debug-mgr 20 \
-	--debug-objecter 20 \
-        --debug-ms 20 \
-        --debug-paxos 20 \
-        --chdir= \
-        --mgr-data=$data \
-        --log-file=$dir/\$name.log \
-        --admin-socket=$(get_asok_path) \
-        --run-dir=$dir \
-        --pid-file=$dir/\$name.pid \
-        --mgr-module-path=$(realpath ${CEPH_ROOT}/src/pybind/mgr) \
-        "$@" || return 1
-}
-
 function run_mds() {
     local dir=$1
     shift
@@ -791,7 +751,7 @@ function run_osd() {
 key = $OSD_SECRET
 EOF
     echo adding osd$id key to auth repository
-    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd" mgr "allow profile osd"
+    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd"
     echo start osd.$id
     ceph-osd -i $id $ceph_args &
 
@@ -897,7 +857,7 @@ function run_crimson_osd() {
 key = $OSD_SECRET
 EOF
     echo adding osd$id key to auth repository
-    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd" mgr "allow profile osd"
+    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd"
 
     echo "start crimson osd.$id"
     $crimson_osd -i $id $ceph_args &
@@ -952,7 +912,7 @@ function run_osd_filestore() {
 key = $OSD_SECRET
 EOF
     echo adding osd$id key to auth repository
-    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd" mgr "allow profile osd"
+    ceph -i "$key_fn" auth add osd.$id osd "allow *" mon "allow profile osd"
     echo start osd.$id
     ceph-osd -i $id $ceph_args &
 
@@ -971,7 +931,6 @@ function test_run_osd() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 || return 1
     local backfills=$(CEPH_ARGS='' ceph --format=json daemon $(get_asok_path osd.0) \
@@ -1021,7 +980,6 @@ function test_destroy_osd() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     destroy_osd $dir 0 || return 1
     ! ceph osd dump | grep "osd.$id " || return 1
@@ -1143,7 +1101,6 @@ function test_activate_osd() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 || return 1
     local backfills=$(CEPH_ARGS='' ceph --format=json daemon $(get_asok_path osd.0) \
@@ -1166,7 +1123,6 @@ function test_activate_osd_after_mark_down() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 || return 1
     local osd0=$(get_asok_path osd.0)
@@ -1192,7 +1148,6 @@ function test_activate_osd_skip_benchmark() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     local osd0=$(get_asok_path osd.0)
     # Skip the osd benchmark during first osd bring-up.
@@ -1252,7 +1207,6 @@ function test_wait_for_osd() {
     local dir=$1
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1  --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     wait_for_osd up 0 || return 1
@@ -1289,7 +1243,6 @@ function test_get_osds() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -1358,7 +1311,6 @@ function test_get_pg() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1  --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1397,7 +1349,6 @@ function test_get_config() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
     test $(get_config mon a osd_pool_default_size) = 1 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 --osd_max_scrubs=3 || return 1
     test $(get_config osd 0 osd_max_scrubs) = 3 || return 1
     teardown $dir || return 1
@@ -1465,7 +1416,6 @@ function test_get_primary() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
     local osd=0
-    run_mgr $dir x || return 1
     run_osd $dir $osd || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1498,7 +1448,6 @@ function test_get_not_primary() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=2 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     create_rbd_pool || return 1
@@ -1647,7 +1596,6 @@ function test_objectstore_tool() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
     local osd=0
-    run_mgr $dir x || return 1
     run_osd $dir $osd || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1683,7 +1631,6 @@ function test_get_is_making_recovery_progress() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     ! get_is_making_recovery_progress || return 1
     teardown $dir || return 1
 }
@@ -1711,7 +1658,6 @@ function test_get_num_active_clean() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1741,7 +1687,6 @@ function test_get_num_active_or_peered() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1768,7 +1713,6 @@ function test_get_num_pgs() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1798,7 +1742,6 @@ function test_get_osd_id_used_by_pgs() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1840,7 +1783,6 @@ function test_wait_osd_id_used_by_pgs() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1856,7 +1798,7 @@ function test_wait_osd_id_used_by_pgs() {
 # as reported by ceph pg dump pgs. Note that a repair also sets this
 # date.
 #
-# 'pg dump pgs' is mgr-mediated, and lags behind the OSD. With **source**
+# 'pg dump pgs' is mon-mediated, and lags behind the OSD. With **source**
 # set to 'query', the stamp is instead taken from the PG's history, as
 # reported by its primary OSD ('pg query'). That is also the stamp the OSD
 # bases the scrub scheduling on.
@@ -1885,7 +1827,6 @@ function test_get_last_scrub_stamp() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -1915,7 +1856,6 @@ function test_is_clean() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -2047,7 +1987,6 @@ function test_wait_for_clean() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=2 || return 1
     run_osd $dir 0 || return 1
-    run_mgr $dir x || return 1
     create_rbd_pool || return 1
     ! WAIT_FOR_CLEAN_TIMEOUT=1 wait_for_clean || return 1
     run_osd $dir 1 || return 1
@@ -2083,7 +2022,7 @@ function wait_for_pg_clean() {
 }
 
 ##
-# Wait until the mgr's PGMap - what `osd ok-to-stop` and `osd ok-to-upgrade`
+# Wait until the mon's PGMap - what `osd ok-to-stop` and `osd ok-to-upgrade`
 # read, as opposed to the mon's OSDMap that get_osds() reads - reports PG
 # **pgid** with the given **acting** set and a state containing **state**,
 # or until a timeout of $WAIT_FOR_CLEAN_TIMEOUT seconds. On timeout, the
@@ -2128,7 +2067,6 @@ function test_wait_for_pg_acting() {
     run_mon $dir a --osd_pool_default_size=2 || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
-    run_mgr $dir x || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
     local pgid=$(get_pg rbd SOMETHING)
@@ -2217,7 +2155,6 @@ function test_wait_for_peered() {
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=2 || return 1
     run_osd $dir 0 || return 1
-    run_mgr $dir x || return 1
     create_rbd_pool || return 1
     ! WAIT_FOR_CLEAN_TIMEOUT=1 wait_for_clean || return 1
     run_osd $dir 1 || return 1
@@ -2304,7 +2241,6 @@ function test_wait_for_health_ok() {
 
     setup $dir || return 1
     run_mon $dir a --osd_failsafe_full_ratio=.99 --mon_pg_warn_min_per_osd=0 || return 1
-    run_mgr $dir x --mon_pg_warn_min_per_osd=0 || return 1
     # start osd_pool_default_size OSDs
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
@@ -2344,7 +2280,6 @@ function test_repair() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1  --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -2391,7 +2326,6 @@ function test_pg_scrub() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -2437,7 +2371,6 @@ function test_pg_schedule_scrub() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x  --mgr_stats_period=1 || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -2527,7 +2460,6 @@ function test_wait_for_scrub() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     wait_for_clean || return 1
@@ -2579,7 +2511,6 @@ function test_erasure_code_plugin_exists() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     erasure_code_plugin_exists jerasure || return 1
     ! erasure_code_plugin_exists FAKE || return 1
     teardown $dir || return 1
@@ -2742,7 +2673,6 @@ function test_flush_pg_stats()
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     create_rbd_pool || return 1
     rados -p rbd put obj /etc/group
@@ -2778,7 +2708,6 @@ function test_get_op_scheduler() {
     setup $dir || return 1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 --osd_op_queue=wpq || return 1
     test $(get_op_scheduler 0) = "wpq" || return 1

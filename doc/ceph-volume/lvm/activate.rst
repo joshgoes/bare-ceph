@@ -16,7 +16,7 @@ which OSD is enabled and must be mounted.
    successful execution.
 
 For information about OSDs deployed by cephadm, refer to
-:ref:`cephadm-osd-activate`.
+``cephadm-osd-activate``.
 
 New OSDs
 --------
@@ -31,7 +31,7 @@ need to be supplied. For example::
 Activating all OSDs
 -------------------
 
-.. note:: For OSDs deployed by cephadm, please refer to :ref:`cephadm-osd-activate`
+.. note:: For OSDs deployed by cephadm, please refer to ``cephadm-osd-activate``
           instead.
 
 It is possible to activate all existing OSDs at once by using the ``--all``

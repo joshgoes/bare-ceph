@@ -40,14 +40,14 @@ Crimson OSD binary) and the standard ``ceph-osd`` (the classic OSD binary).
 
 Once a branch at commit <sha1> has been built and is available in
 Shaman / Quay, you can deploy it using the cephadm instructions outlined
-in :ref:`cephadm` with the following adaptations.
+in ``cephadm`` with the following adaptations.
 
 The latest `main` branch is built `daily <https://shaman.ceph.com/builds/ceph/main>`_
 and the images are available in `quay <https://quay.ceph.io/repository/ceph-ci/ceph?tab=tags>`_.
 We recommend using one of the latest available builds, as Crimson
 evolves rapidly.
 
-The cephadm :ref:`bootstrap command <cephadm_bootstrap_a_new_cluster>` can be
+The cephadm bootstrap command can be
 used as is and no further changes are needed for Crimson OSDs. You'll likely
 need to include the ``--allow-mismatched-release`` flag to use a
 non-release branch.
@@ -146,7 +146,7 @@ Deploying Crimson OSDs
 Before deploying a Crimson OSD, ensure the :ref:`required flags <crimson-required-flags>`
 are set.
 
-When :ref:`deploying OSDs <cephadm-deploy-osds>`, use the ``--osd-type`` flag
+When deploying OSDs, use the ``--osd-type`` flag
 to specify Crimson OSDs. By default this value is set to ``classic``. To deploy
 a Crimson OSD, set this flag to ``crimson``.
 
@@ -196,7 +196,7 @@ tightly integrated with the Seastar framework and follow its design principles:
    not the default as the support is in early stages. It is built with the
    Seastar framework and adheres to its asynchronous, shard-based architecture.
 
-   When :ref:`deploying OSDs <cephadm-deploy-osds>`, use the ``--objectstore``
+   When deploying OSDs, use the ``--objectstore``
    flag to specify the object store type. The default value is ``bluestore``.
    To deploy a Crimson OSD with SeaStore, set this flag to ``seastore``.
 

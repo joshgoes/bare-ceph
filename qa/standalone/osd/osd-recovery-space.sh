@@ -96,7 +96,6 @@ function TEST_recovery_test_simple() {
     local OSDS=2
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     export CEPH_ARGS
 
     for osd in $(seq 0 $(expr $OSDS - 1))

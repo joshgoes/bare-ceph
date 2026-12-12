@@ -153,7 +153,6 @@ class TestPG(TestArgparse):
         }
         for command, expected_result in valid_commands.items():
             actual_result = validate_command(sigdict, command.split())
-            expected_result['target'] = ('mon-mgr', '')
             self.assertEqual(expected_result, actual_result)
         invalid_commands = ['pg dump invalid']
         for command in invalid_commands:

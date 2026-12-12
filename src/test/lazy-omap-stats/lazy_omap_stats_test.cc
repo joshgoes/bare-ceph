@@ -232,17 +232,11 @@ const int LazyOmapStatsTest::find_matches(string& output, boost::regex& reg) con
 }
 
 const string LazyOmapStatsTest::get_output(std::string&& command,
-                                           const bool silent,
-                                           const CommandTarget target)
+                                           const bool silent)
 {
   librados::bufferlist outbl;
   string output;
-  int ret = 0;
-  if (target == CommandTarget::TARGET_MON) {
-    ret = rados.mon_command(std::move(command), {}, &outbl, &output);
-  } else {
-    ret = rados.mgr_command(std::move(command), {}, &outbl, &output);
-  }
+  int ret = rados.mon_command(std::move(command), {}, &outbl, &output);
   if (output.length() && !silent) {
     cout << output << endl;
   }
@@ -261,7 +255,7 @@ void LazyOmapStatsTest::get_pool_id(const string& pool)
 
   string command = R"({"prefix": "osd pool ls", "detail": "detail", "format": "json"})";
   librados::bufferlist inbl, outbl;
-  auto output = get_output(std::move(command), false, CommandTarget::TARGET_MON);
+  auto output = get_output(std::move(command), false);
   JSONParser parser;
   parser.parse(output.c_str(), output.size());
   for (const auto& pool : parser.get_array_elements()) {

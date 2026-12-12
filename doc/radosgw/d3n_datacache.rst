@@ -94,7 +94,7 @@ In containerized deployments the cache directory should be mounted as a volume::
       - "-v"
       - "/mnt/nvme0/rgw_datacache/client.rgw.8000/:/mnt/nvme0/rgw_datacache/client.rgw.8000/"
 
-(Reference: :ref:`cephadm-container-mount`)
+(Reference: ``cephadm-container-mount``)
 
 If another RADOS Gateway is co-located on the same host, configure its persistent
 path to a discrete directory, for example in the case of ``client.rgw.8001``:

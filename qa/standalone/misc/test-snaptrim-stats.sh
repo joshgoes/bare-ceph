@@ -46,7 +46,6 @@ function TEST_snaptrim_stats() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd_pool_default_pg_autoscale_mode=off || return 1
@@ -114,7 +113,6 @@ function TEST_snaptrim_stats_multiple_snaps() {
 
     setup $dir || return 1
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd_pool_default_pg_autoscale_mode=off || return 1

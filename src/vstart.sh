@@ -62,7 +62,6 @@ if [ -e CMakeCache.txt ]; then
     # Out of tree build, learn source location from CMakeCache.txt
     CEPH_ROOT=$(get_cmake_variable ceph_SOURCE_DIR)
     CEPH_BUILD_DIR=`pwd`
-    [ -z "$MGR_PYTHON_PATH" ] && MGR_PYTHON_PATH=$CEPH_ROOT/src/pybind/mgr
 
     # Point the sanitizers at the in-tree suppression files so vstart daemons
     # ignore the same still-reachable third-party leaks AddCephTest.cmake suppresses for
@@ -91,7 +90,6 @@ elif [ -n "$CEPH_ROOT" ]; then
     [ -z "$CEPH_EXT_LIB" ] && CEPH_EXT_LIB=$CEPH_BUILD_DIR/external/lib
     [ -z "$OBJCLASS_PATH" ] && OBJCLASS_PATH=$CEPH_LIB
     [ -z "$EC_PATH" ] && EC_PATH=$CEPH_LIB
-    [ -z "$CEPH_PYTHON_COMMON" ] && CEPH_PYTHON_COMMON=$CEPH_ROOT/src/python-common
 fi
 
 if [ -z "${CEPH_VSTART_WRAPPER}" ]; then
@@ -100,9 +98,8 @@ fi
 
 [ -z "$PYBIND" ] && PYBIND=./pybind
 
-[ -n "$CEPH_PYTHON_COMMON" ] && CEPH_PYTHON_COMMON="$CEPH_PYTHON_COMMON:"
 CYTHON_PYTHONPATH="$CEPH_LIB/cython_modules/lib.3"
-export PYTHONPATH=$PYBIND:$CYTHON_PYTHONPATH:$CEPH_PYTHON_COMMON$PYTHONPATH
+export PYTHONPATH=$PYBIND:$CYTHON_PYTHONPATH:$PYTHONPATH
 
 export LD_LIBRARY_PATH=$CEPH_LIB:$CEPH_EXT_LIB:$LD_LIBRARY_PATH
 export DYLD_LIBRARY_PATH=$CEPH_LIB:$CEPH_EXT_LIB:$DYLD_LIBRARY_PATH
@@ -114,7 +111,6 @@ export CEPH_DEV=1
 [ -z "$CEPH_NUM_MON" ] && CEPH_NUM_MON="$MON"
 [ -z "$CEPH_NUM_OSD" ] && CEPH_NUM_OSD="$OSD"
 [ -z "$CEPH_NUM_MDS" ] && CEPH_NUM_MDS="$MDS"
-[ -z "$CEPH_NUM_MGR" ] && CEPH_NUM_MGR="$MGR"
 [ -z "$CEPH_NUM_FS"  ] && CEPH_NUM_FS="$FS"
 [ -z "$CEPH_NUM_RGW" ] && CEPH_NUM_RGW="$RGW"
 [ -z "$GANESHA_DAEMON_NUM" ] && GANESHA_DAEMON_NUM="$NFS"
@@ -124,7 +120,6 @@ export CEPH_DEV=1
 if [ -z "$CEPH_NUM_MON" -a \
      -z "$CEPH_NUM_OSD" -a \
      -z "$CEPH_NUM_MDS" -a \
-     -z "$CEPH_NUM_MGR" -a \
      -z "$GANESHA_DAEMON_NUM" ]; then
     kill_all=1
 else
@@ -134,7 +129,6 @@ fi
 [ -z "$CEPH_NUM_MON" ] && CEPH_NUM_MON=3
 [ -z "$CEPH_NUM_OSD" ] && CEPH_NUM_OSD=3
 [ -z "$CEPH_NUM_MDS" ] && CEPH_NUM_MDS=3
-[ -z "$CEPH_NUM_MGR" ] && CEPH_NUM_MGR=1
 [ -z "$CEPH_NUM_FS"  ] && CEPH_NUM_FS=1
 [ -z "$CEPH_MAX_MDS" ] && CEPH_MAX_MDS=1
 [ -z "$CEPH_NUM_RGW" ] && CEPH_NUM_RGW=0
@@ -167,7 +161,6 @@ short=0
 crimson=0
 ec=0
 cephexporter=0
-cephadm=0
 parallel=true
 restart=1
 hitset=""
@@ -193,13 +186,6 @@ osds_per_host=0
 require_osd_and_client_version=""
 use_crush_tunables=""
 
-with_mgr_dashboard=true
-if [[ "$(get_cmake_variable WITH_MGR_DASHBOARD_FRONTEND)" != "ON" ]] ||
-   [[ "$(get_cmake_variable WITH_RBD)" != "ON" ]]; then
-    debug echo "ceph-mgr dashboard not built - disabling."
-    with_mgr_dashboard=false
-fi
-
 declare -a block_devs
 declare -a bluestore_db_devs
 declare -a bluestore_wal_devs
@@ -213,7 +199,6 @@ seastore_data_backend_type="RANDOM_BLOCK"
 VSTART_SEC="client.vstart.sh"
 
 MON_ADDR=""
-DASH_URLS=""
 
 conf_fn="$CEPH_CONF_PATH/ceph.conf"
 keyring_fn="$CEPH_CONF_PATH/keyring"
@@ -223,7 +208,7 @@ inc_osd_num=0
 msgr="21"
 
 read -r -d '' usage <<EOF || true
-usage: $0 [option]... \nex: MON=3 OSD=1 MDS=1 MGR=1 RGW=1 NFS=1 NVMEOF_GW=ceph:5500 $0 -n -d
+usage: $0 [option]... \nex: MON=3 OSD=1 MDS=1 RGW=1 NFS=1 $0 -n -d
 options:
 	-d, --debug
 	-t, --trace
@@ -258,7 +243,6 @@ options:
 	--short: short object names only; necessary for ext4 dev
 	--nolockdep disable lockdep
 	--multimds <count> allow multimds with maximum active count
-	--without-dashboard: do not run using mgr dashboard
 	--bluestore-spdk: enable SPDK with a comma-delimited list of NVMe PCI IDs
 	                 (e.g. 0000:81:00.0) or NVMe-oF transport IDs
 	                 (e.g. "trtype:tcp adrfam:IPv4 traddr:127.0.0.1 trsvcid:4420 subnqn:nqn.2019-02.io.spdk:cnode0")
@@ -273,7 +257,6 @@ options:
 	--bluestore-wal-devs: comma-separated list of wal-devs to use for bluestore
 	--bluestore-io-uring: enable io_uring backend
 	--inc-osd: append some more osds into existing vcluster
-	--cephadm: enable cephadm orchestrator with ~/.ssh/id_rsa[.pub]
 	--no-parallel: dont start all OSDs in parallel
 	--no-restart: dont restart process when using ceph-run
 	--jaeger: use jaegertracing for tracing
@@ -474,9 +457,6 @@ case $1 in
     --msgr21)
         msgr="21"
         ;;
-    --cephadm)
-        cephadm=1
-        ;;
     --no-parallel)
         parallel=false
         ;;
@@ -505,11 +485,6 @@ case $1 in
     --valgrind_mon)
         [ -z "$2" ] && usage_exit
         valgrind_mon=$2
-        shift
-        ;;
-    --valgrind_mgr)
-        [ -z "$2" ] && usage_exit
-        valgrind_mgr=$2
         shift
         ;;
     --valgrind_rgw)
@@ -606,9 +581,6 @@ case $1 in
     --multimds)
         CEPH_MAX_MDS="$2"
         shift
-        ;;
-    --without-dashboard)
-        with_mgr_dashboard=false
         ;;
     --seastore-device-size)
         seastore_size="$2"
@@ -729,8 +701,6 @@ if [ "$new" -eq 0 ]; then
         CEPH_NUM_OSD="$OSD"
     MDS=`$CEPH_BIN/ceph-conf -c $conf_fn --name $VSTART_SEC --lookup num_mds 2>/dev/null` && \
         CEPH_NUM_MDS="$MDS"
-    MGR=`$CEPH_BIN/ceph-conf -c $conf_fn --name $VSTART_SEC --lookup num_mgr 2>/dev/null` && \
-        CEPH_NUM_MGR="$MGR"
     RGW=`$CEPH_BIN/ceph-conf -c $conf_fn --name $VSTART_SEC --lookup num_rgw 2>/dev/null` && \
         CEPH_NUM_RGW="$RGW"
     NFS=`$CEPH_BIN/ceph-conf -c $conf_fn --name $VSTART_SEC --lookup num_ganesha 2>/dev/null` && \
@@ -832,11 +802,6 @@ prepare_conf() {
         heartbeat file = $CEPH_OUT_DIR/\$name.heartbeat
 "
 
-    local mgr_modules="iostat nfs"
-    if $with_mgr_dashboard; then
-        mgr_modules+=" dashboard"
-    fi
-
     local msgr_conf=''
     if [ $msgr -eq 21 ]; then
         msgr_conf="ms bind msgr2 = true
@@ -863,7 +828,6 @@ prepare_conf() {
         num mon = $CEPH_NUM_MON
         num osd = $CEPH_NUM_OSD
         num mds = $CEPH_NUM_MDS
-        num mgr = $CEPH_NUM_MGR
         num rgw = $CEPH_NUM_RGW
         num ganesha = $GANESHA_DAEMON_NUM
 
@@ -877,13 +841,11 @@ prepare_conf() {
         erasure code dir = $EC_PATH
         plugin dir = $CEPH_LIB
         run dir = $CEPH_OUT_DIR
-        crash dir = $CEPH_OUT_DIR
         enable experimental unrecoverable data corrupting features = *
         osd_crush_chooseleaf_type = 0
         debug asok assert abort = true
         $(format_conf "${msgr_conf}")
         $(format_conf "${extra_conf}")
-        $AUTOSCALER_OPTS
 EOF
     if [ "$with_jaeger" -eq 1 ] ; then
         wconf <<EOF
@@ -1028,13 +990,6 @@ $DAEMONOPTS
         mds root ino uid = `id -u`
         mds root ino gid = `id -g`
         $(format_conf "${extra_conf}")
-[mgr]
-        mgr disabled modules = rook
-        mgr data = $CEPH_DEV_DIR/mgr.\$id
-        mgr module path = $MGR_PYTHON_PATH
-        cephadm path = $CEPH_BIN/cephadm
-$DAEMONOPTS
-        $(format_conf "${extra_conf}")
 [osd]
 $DAEMONOPTS
         osd_check_max_object_name_len_on_startup = false
@@ -1058,7 +1013,6 @@ $COSDSHORT
         $(format_conf "${extra_conf}")
 [mon]
         mon_data_avail_crit = 1
-        mgr initial modules = $mgr_modules
 $DAEMONOPTS
 $CMONDEBUG
         $(format_conf "${extra_conf}")
@@ -1110,7 +1064,7 @@ $out_dir
     postrotate
         # NOTE: assuring that the absence of one of the following processes
         # won't abort the logrotate command.
-        killall -u $USER -q -1 ceph-mon ceph-mgr ceph-mds ceph-osd ceph-fuse radosgw rbd-mirror || echo ""
+        killall -u $USER -q -1 ceph-mon ceph-mds ceph-osd ceph-fuse radosgw rbd-mirror || echo ""
     endscript
 }
 EOF
@@ -1156,7 +1110,6 @@ start_mon() {
              --cap mon 'allow *' \
              --cap osd 'allow *' \
              --cap mds 'allow *' \
-             --cap mgr 'allow *' \
              "$keyring_fn"
 
         # build a fresh fs monmap, mon fs
@@ -1406,112 +1359,13 @@ EOF
     fi
 }
 
-start_mgr() {
-    local mgr=0
-    local ssl=${DASHBOARD_SSL:-1}
-    # avoid monitors on nearby ports (which test/*.sh use extensively)
-    MGR_PORT=$(($CEPH_PORT + 1000))
-    PROMETHEUS_PORT=9283
-    for name in x y z a b c d e f g h i j k l m n o p
-    do
-        [ $mgr -eq $CEPH_NUM_MGR ] && break
-        mgr=$(($mgr + 1))
-        if [ "$new" -eq 1 ]; then
-            mkdir -p $CEPH_DEV_DIR/mgr.$name
-            key_fn=$CEPH_DEV_DIR/mgr.$name/keyring
-            $SUDO $CEPH_BIN/ceph-authtool --create-keyring --gen-key --name=mgr.$name $key_fn
-            ceph_adm -i $key_fn auth add mgr.$name mon 'allow profile mgr' mds 'allow *' osd 'allow *'
-
-            wconf <<EOF
-[mgr.$name]
-        host = $HOSTNAME
-EOF
-
-            if $with_mgr_dashboard ; then
-                local port_option="ssl_server_port"
-                local http_proto="https"
-                if [ "$ssl" == "0" ]; then
-                    port_option="server_port"
-                    http_proto="http"
-                    ceph_adm config set mgr mgr/dashboard/ssl false --force
-                fi
-                ceph_adm config set mgr mgr/dashboard/$name/$port_option $MGR_PORT --force
-                if [ $mgr -eq 1 ]; then
-                    DASH_URLS="$http_proto://$IP:$MGR_PORT"
-                else
-                    DASH_URLS+=", $http_proto://$IP:$MGR_PORT"
-                fi
-            fi
-	    MGR_PORT=$(($MGR_PORT + 1000))
-	    ceph_adm config set mgr mgr/prometheus/$name/server_port $PROMETHEUS_PORT --force
-	    PROMETHEUS_PORT=$(($PROMETHEUS_PORT + 1000))
-       fi
-
-        debug echo "Starting mgr.${name}"
-        run 'mgr' $name $CEPH_BIN/ceph-mgr -i $name $ARGS
-    done
-
-    while ! ceph_adm mgr stat | jq -e '.available'; do
-        debug echo 'waiting for mgr to become available'
-        sleep 1
-    done
-
-    if [ "$new" -eq 1 ]; then
-        # setting login credentials for dashboard
-        if $with_mgr_dashboard; then
-            while ! ceph_adm -h | grep -c -q ^dashboard ; do
-                debug echo 'waiting for mgr dashboard module to start'
-                sleep 1
-            done
-            DASHBOARD_ADMIN_SECRET_FILE="${CEPH_CONF_PATH}/dashboard-admin-secret.txt"
-            printf 'admin' > "${DASHBOARD_ADMIN_SECRET_FILE}"
-            ceph_adm dashboard ac-user-create admin -i "${DASHBOARD_ADMIN_SECRET_FILE}" \
-                administrator --force-password
-            if [ "$ssl" != "0" ]; then
-                if ! ceph_adm dashboard create-self-signed-cert;  then
-                    debug echo dashboard module not working correctly!
-                fi
-            fi
-
-            ceph_adm osd pool create rbd
-            ceph_adm osd pool application enable rbd rbd
-
-            if [ -n "${NVMEOF_GW}" ]; then
-                echo "Adding nvmeof-gateway ${NVMEOF_GW} to dashboard"
-                ceph_adm dashboard nvmeof-gateway-add -i <(echo "${NVMEOF_GW}") "${NVMEOF_GW/:/_}"
-            fi
-        fi
-    fi
-
-    if [ "$cephadm" -eq 1 ]; then
-        debug echo Enabling cephadm orchestrator
-	if [ "$new" -eq 1 ]; then
-		digest=$(curl -s \
-		https://hub.docker.com/v2/repositories/ceph/daemon-base/tags/latest-master-devel \
-		| jq -r '.images[0].digest')
-		ceph_adm config set global container_image "docker.io/ceph/daemon-base@$digest"
-	fi
-        ceph_adm config-key set mgr/cephadm/ssh_identity_key -i ~/.ssh/id_rsa
-        ceph_adm config-key set mgr/cephadm/ssh_identity_pub -i ~/.ssh/id_rsa.pub
-        ceph_adm mgr module enable cephadm
-        ceph_adm orch set backend cephadm
-        ceph_adm orch host add "$(hostname)"
-        ceph_adm orch apply crash '*'
-        ceph_adm config set mgr mgr/cephadm/allow_ptrace true
-    fi
-}
-
 create_fs_volume() {
     local name=$1
-    if [ "$CEPH_NUM_MGR" -gt 0 ]; then
-        ceph_adm fs volume create ${name}
-    else
-        local meta_pool="cephfs.${name}.meta"
-        local data_pool="cephfs.${name}.data"
-        ceph_adm osd pool create "$meta_pool"
-        ceph_adm osd pool create "$data_pool" --bulk
-        ceph_adm fs new ${name} "$meta_pool" "$data_pool"
-    fi
+    local meta_pool="cephfs.${name}.meta"
+    local data_pool="cephfs.${name}.data"
+    ceph_adm osd pool create "$meta_pool"
+    ceph_adm osd pool create "$data_pool" --bulk
+    ceph_adm fs new ${name} "$meta_pool" "$data_pool"
 }
 
 start_mds() {
@@ -1538,12 +1392,12 @@ EOF
 EOF
             fi
             prun $SUDO "$CEPH_BIN/ceph-authtool" --create-keyring --gen-key --name="mds.$name" "$key_fn"
-            ceph_adm -i "$key_fn" auth add "mds.$name" mon 'allow profile mds' osd 'allow rw tag cephfs *=*' mds 'allow' mgr 'allow profile mds'
+            ceph_adm -i "$key_fn" auth add "mds.$name" mon 'allow profile mds' osd 'allow rw tag cephfs *=*' mds 'allow'
             if [ "$standby" -eq 1 ]; then
                 prun $SUDO "$CEPH_BIN/ceph-authtool" --create-keyring --gen-key --name="mds.${name}s" \
                      "$CEPH_DEV_DIR/mds.${name}s/keyring"
                 ceph_adm -i "$CEPH_DEV_DIR/mds.${name}s/keyring" auth add "mds.${name}s" \
-                             mon 'allow profile mds' osd 'allow *' mds 'allow' mgr 'allow profile mds'
+                             mon 'allow profile mds' osd 'allow *' mds 'allow'
             fi
         fi
 
@@ -1562,11 +1416,6 @@ EOF
             sleep 5 # time for MDS to come up as standby to avoid health warnings on fs creation
             if [ "$CEPH_NUM_FS" -gt "1" ] ; then
                 ceph_adm fs flag set enable_multiple true --yes-i-really-mean-it
-            fi
-
-            if [ "$CEPH_NUM_MGR" -gt 0 ]; then
-                # wait for volume module to load
-                while ! ceph_adm fs volume ls ; do sleep 1 ; done
             fi
 
             local fs=0
@@ -1604,12 +1453,6 @@ start_ganesha() {
         osd "allow rw pool=$pool_name namespace=$namespace, allow rw tag cephfs data=a" \
         mds "allow rw path=/" \
         >> "$keyring_fn"
-
-    ceph_adm mgr module enable test_orchestrator
-    ceph_adm orch set backend test_orchestrator
-    ceph_adm test_orchestrator load_data -i $CEPH_ROOT/src/pybind/mgr/test_orchestrator/dummy_data.json
-    prun ceph_adm nfs cluster create $cluster_id
-    prun ceph_adm nfs export create cephfs --fsname "a" --cluster-id $cluster_id --pseudo-path "/cephfs"
 
     for name in a b c d e f g h i j k l m n o p
     do
@@ -1688,7 +1531,6 @@ else
         debug osd = 20
         debug paxos = 20
         debug auth = 20
-        debug mgrc = 20
         debug ms = 1'
     CCLIENTDEBUG='
         debug client = 20
@@ -1696,12 +1538,6 @@ else
         debug rgw_notification = 20'
     CMDSDEBUG='
         debug mds = 20'
-fi
-
-# Crimson doesn't support PG merge/split yet.
-if [ "$ceph_osd" == "crimson-osd" ]; then
-    AUTOSCALER_OPTS='
-        osd_pool_default_pg_autoscale_mode = off'
 fi
 
 if [ -n "$MON_ADDR" ]; then
@@ -1800,27 +1636,16 @@ osd_debug_op_order = true
 osd_debug_misdirected_ops = true
 osd_copyfrom_max_chunk = 524288
 
-[mgr]
-mgr/telemetry/nag = false
-mgr/telemetry/enable = false
-
 EOF
 
     if [ "$debug" -ne 0 ]; then
         debug echo Setting debug configs ...
         cat <<EOF | $CEPH_BIN/ceph -c $conf_fn config assimilate-conf -i -
-[mgr]
-debug_ms = 1
-debug_mgr = 20
-debug_monc = 20
-debug_mon = 20
-
 [osd]
 debug_ms = 1
 debug_osd = 25
 debug_objecter = 20
 debug_monc = 20
-debug_mgrc = 20
 debug_journal = 20
 debug_bluestore = 20
 debug_bluefs = 20
@@ -1833,18 +1658,12 @@ debug_objclass = 20
 debug_ms = 1
 debug_mds = 20
 debug_monc = 20
-debug_mgrc = 20
 mds_debug_scatterstat = true
 mds_verify_scatter = true
 mds_debug_frag = true
 mds_debug_auth_pins = true
 mds_debug_subtrees = true
 EOF
-    fi
-    if [ "$cephadm" -gt 0 ]; then
-        debug echo Setting mon public_network ...
-        public_network=$(ip route list | grep -w "$IP" | grep -v default | grep -E "/[0-9]+" | awk '{print $1}')
-        ceph_adm config set mon public_network $public_network
     fi
 fi
 
@@ -1862,11 +1681,6 @@ if [ "$ceph_osd" == "crimson-osd" ]; then
         fi
     fi
 fi
-
-if [ $CEPH_NUM_MGR -gt 0 ]; then
-    start_mgr
-fi
-
 # osd
 if [ $CEPH_NUM_OSD -gt 0 ]; then
     start_osd
@@ -1906,8 +1720,6 @@ do
         ceph_adm fs set "${name}" max_mds "$CEPH_MAX_MDS"
     fi
 done
-
-# mgr
 
 if [ "$ec" -eq 1 ]; then
     ceph_adm <<EOF
@@ -2053,11 +1865,6 @@ do_rgw()
     fi
 
     # Start server
-    if [ "$cephadm" -gt 0 ]; then
-        ceph_adm orch apply rgw rgwTest
-        return
-    fi
-
     RGWDEBUG=""
     if [ "$debug" -ne 0 ]; then
         RGWDEBUG="--debug-rgw=20 --debug-rgw-lifecycle=20 --debug-ms=1"
@@ -2083,7 +1890,6 @@ do_rgw()
             ceph_adm auth get-or-create $rgw_name \
                 mon 'profile rgw' \
                 osd 'profile rgw' \
-                mgr 'profile rgw' \
                 >> "$keyring_fn"
         fi
 
@@ -2111,24 +1917,8 @@ fi
 # Ganesha Daemons
 if [ $GANESHA_DAEMON_NUM -gt 0 ]; then
     pseudo_path="/cephfs"
-    if [ "$cephadm" -gt 0 ]; then
-        cluster_id="vstart"
-	port="2049"
-        prun ceph_adm nfs cluster create $cluster_id
-	if [ $CEPH_NUM_MDS -gt 0 ]; then
-            prun ceph_adm nfs export create cephfs --fsname "a" --cluster-id $cluster_id --pseudo-path $pseudo_path
-	    echo "Mount using: mount -t nfs -o port=$port $IP:$pseudo_path mountpoint"
-	fi
-	if [ "$CEPH_NUM_RGW" -gt 0 ]; then
-            pseudo_path="/rgw"
-            do_rgw_create_bucket
-	    prun ceph_adm nfs export create rgw --cluster-id $cluster_id --pseudo-path $pseudo_path --bucket "nfs-bucket"
-            echo "Mount using: mount -t nfs -o port=$port $IP:$pseudo_path mountpoint"
-	fi
-    else
-        start_ganesha
-	echo "Mount using: mount -t nfs -o port=<ganesha-port-num> $IP:$pseudo_path mountpoint"
-    fi
+    start_ganesha
+    echo "Mount using: mount -t nfs -o port=<ganesha-port-num> $IP:$pseudo_path mountpoint"
 fi
 
 docker_service(){
@@ -2166,16 +1956,6 @@ fi
 debug echo "vstart cluster complete. Use stop.sh to stop. See out/* (e.g. 'tail -f out/????') for debug output."
 
 echo ""
-if [ "$new" -eq 1 ]; then
-    if $with_mgr_dashboard; then
-        cat <<EOF
-dashboard urls: $DASH_URLS
-  w/ user/pass: admin / admin
-EOF
-    fi
-fi
-
-echo ""
 # add header to the environment file
 {
     echo "#"
@@ -2185,7 +1965,7 @@ echo ""
     echo "#"
 } > $CEPH_DIR/vstart_environment.sh
 {
-    echo "export PYTHONPATH=$PYBIND:$CYTHON_PYTHONPATH:$CEPH_PYTHON_COMMON\$PYTHONPATH"
+    echo "export PYTHONPATH=$PYBIND:$CYTHON_PYTHONPATH:\$PYTHONPATH"
     echo "export LD_LIBRARY_PATH=$CEPH_LIB:\$LD_LIBRARY_PATH"
     echo "export PATH=$CEPH_DIR/bin:\$PATH"
     echo "export CEPH_CONF=$conf_fn"

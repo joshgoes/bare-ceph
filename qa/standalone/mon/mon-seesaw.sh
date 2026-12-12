@@ -30,7 +30,6 @@ function TEST_mon_seesaw() {
 
     # start with 1 mon
     run_mon $dir aa --public-addr $CEPH_MON_A || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

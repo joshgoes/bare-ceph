@@ -21,14 +21,9 @@ single point of failure.
    * - Learn what Ceph is
      - :ref:`Start Here <start-here>`, :ref:`Architecture <architecture>`
    * - Deploy a cluster
-     - :ref:`Installing Ceph <install-overview>`,
-       :ref:`Cephadm <cephadm>`,
-       :doc:`Upgrading <cephadm/upgrade>`
+     - :ref:`Installing Ceph <install-overview>`
    * - Operate a cluster
-     - :ref:`Cluster Operations <rados-operations>`,
-       :ref:`Manager Modules <ceph-manager-daemon>`,
-       :ref:`Dashboard <mgr-dashboard>`,
-       :ref:`Monitoring <monitoring>`
+     - :ref:`Cluster Operations <rados-operations>`
    * - Use a storage service
      - :ref:`Block Device (RBD) <ceph_block_device>`,
        :ref:`File System (CephFS) <ceph-file-system>`,
@@ -61,15 +56,11 @@ Additional Resources
 
    start/index
    install/index
-   cephadm/index
    rados/index
    cephfs/index
    rbd/index
    radosgw/index
    csi/index
-   mgr/index
-   mgr/dashboard
-   monitoring/index
    api/index
    architecture/index
    Developer Guide <dev/developer_guide/index>
@@ -81,7 +72,6 @@ Additional Resources
    crimson/crimson
    releases/index
    security/index
-   hardware-monitoring/index
    Glossary <glossary>
    Tracing <jaegertracing/index>
 

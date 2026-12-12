@@ -14,7 +14,6 @@ function run() {
 function TEST_single_zone_replicated_placement_options() {
     local dir=$1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -70,7 +69,6 @@ function TEST_single_zone_replicated_placement_options() {
 function TEST_single_zone_options_with_custom_default_rule() {
     local dir=$1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -98,7 +96,6 @@ function TEST_single_zone_options_with_custom_default_rule() {
 function TEST_single_zone_erasure_placement_options() {
     local dir=$1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -134,7 +131,6 @@ function rule_places() {
 function TEST_single_zone_erasure_placement_defaults() {
     local dir=$1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

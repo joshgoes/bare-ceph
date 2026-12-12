@@ -86,14 +86,10 @@ EOF
 }
 
 # three OSDs in each zone
-# six OSDs, and a Manager unless the second argument is nomgr
+# six OSDs
 function setup_osds() {
     local dir=$1
-    local mgr=${2:-mgr}
 
-    if [ "$mgr" = mgr ]; then
-        run_mgr $dir x || return 1
-    fi
     local osd
     for osd in 0 1 2 3 4 5; do
         run_osd $dir $osd || return 1
@@ -259,7 +255,6 @@ function TEST_enable_without_pools() {
     local zone_type=$(ceph osd crush dump | jq '.types[] | select(.name == "zone") | .type_id')
     test "$(ceph osd dump -f json | jq .stretch_mode.stretch_mode_bucket)" = "$zone_type" || return 1
     test "$(ceph mon dump -f json | jq -r .tiebreaker_mon)" = c || return 1
-    run_mgr $dir x || return 1
     wait_for_clean || return 1
 }
 

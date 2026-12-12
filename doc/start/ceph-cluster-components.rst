@@ -33,8 +33,7 @@ and Object Gateways for object storage.
      - ``ceph-mgr``
      - Tracks runtime metrics and cluster state (storage utilization,
        performance, load) and hosts Python modules for orchestration
-       (deploying daemons, through ``ceph orch``), the :ref:`Dashboard
-       <mgr-dashboard>`, data balancing, and access for non-native clients
+       (deploying daemons, through ``ceph orch``), the Dashboard, data balancing, and access for non-native clients
        such as NFS.
      - At least two for high availability, ideally one per Monitor; with
        one, a Manager restart pauses the Dashboard and modules. One is enough
@@ -51,7 +50,7 @@ and Object Gateways for object storage.
      - ``ceph-mds``
      - Stores the metadata of the :term:`Ceph File System` (directory
        listings, file attributes). Needed only if you use CephFS. See
-       :ref:`orchestrator-cli-cephfs` and :ref:`arch-cephfs`.
+       ``orchestrator-cli-cephfs`` and :ref:`arch-cephfs`.
      - At least one active per file system, plus a standby.
    * - :term:`Object Gateway <Ceph Object Gateway>`
      - ``radosgw``
@@ -73,4 +72,4 @@ Additional Resources
 
 - :doc:`Beginner's Guide <beginners-guide>`
 - :ref:`Architecture <architecture>`
-- :ref:`Deploying a Single-Host Test Cluster <quick-start-cephadm>`
+- Deploying a Single-Host Test Cluster

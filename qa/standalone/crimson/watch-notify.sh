@@ -68,7 +68,6 @@ function _setup_crimson_cluster() {
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true \
         --osd_pool_default_crimson=true || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 || return 1
 
     create_pool foo 1 1 || return 1

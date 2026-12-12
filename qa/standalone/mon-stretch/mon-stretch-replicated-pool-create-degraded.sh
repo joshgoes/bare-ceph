@@ -85,7 +85,6 @@ function TEST_pool_create_in_degraded_stretch_mode() {
     wait_for_quorum 300 3 || return 1
     ceph mon set election_strategy connectivity || return 1
     ceph mon add disallowed_leader c || return 1
-    run_mgr $dir x || return 1
     for osd in 0 1 2 3; do
         run_osd $dir $osd || return 1
     done

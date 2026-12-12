@@ -7,46 +7,6 @@ COPYING*                                        @ceph/doc-writers
 README*                                         @ceph/doc-writers
 *.rst                                           @ceph/doc-writers
 
-# Dashboard team to review dashboard related code
-/src/pybind/mgr/dashboard                       @ceph/dashboard
-/qa/suites/rados/dashboard                      @ceph/dashboard
-/qa/tasks/mgr/test_dashboard.py                 @ceph/dashboard
-/qa/tasks/mgr/test_module_selftest.py           @ceph/dashboard
-/qa/tasks/mgr/dashboard                         @ceph/dashboard
-/monitoring                                     @ceph/dashboard
-/doc/mgr/dashboard.rst                          @ceph/dashboard @ceph/doc-writers
-
-# For Orchestrator related PRs
-/src/cephadm                                    @ceph/orchestrators
-/src/cephadm/cephadmlib/daemons/smb.py          @ceph/orchestrators @ceph/smb
-/src/pybind/mgr/orchestrator                    @ceph/orchestrators
-/src/pybind/mgr/rook                            @ceph/orchestrators
-/src/pybind/mgr/cephadm                         @ceph/orchestrators
-/src/pybind/mgr/cephadm/services/smb.py         @ceph/orchestrators @ceph/smb
-/src/pybind/mgr/test_orchestrator               @ceph/orchestrators
-/src/pybind/mgr/smb                             @ceph/orchestrators @ceph/smb
-/src/pybind/mgr/ceph_secrets                    @ceph/orchestrators
-/src/pybind/mgr/nfs                             @ceph/orchestrators @ceph/cephfs
-/src/python-common                              @ceph/orchestrators
-/src/python-common/ceph/smb                     @ceph/orchestrators @ceph/smb
-/src/ceph-node-proxy                            @ceph/orchestrators
-/qa/workunits/cephadm                           @ceph/orchestrators
-/qa/tasks/cephadm.py                            @ceph/orchestrators
-/qa/tasks/cephadm_cases                         @ceph/orchestrators
-/qa/tasks/mgr/test_orchestrator_cli.py          @ceph/orchestrators
-/qa/suites/orch                                 @ceph/orchestrators
-/qa/tasks/smb.py                                @ceph/orchestrators @ceph/smb
-/qa/workunits/smb                               @ceph/orchestrators @ceph/smb
-/doc/mgr/orchestrator.rst                       @ceph/orchestrators @ceph/doc-writers
-/doc/mgr/orchestrator_modules.rst               @ceph/orchestrators @ceph/doc-writers
-/doc/cephadm                                    @ceph/orchestrators @ceph/doc-writers
-/doc/dev/cephadm                                @ceph/orchestrators @ceph/doc-writers
-/doc/man/8/cephadm.rst                          @ceph/orchestrators @ceph/doc-writers
-
-/qa/suites/orch/rook                            @ceph/rook
-/src/pybind/mgr/rook                            @ceph/rook
-/doc/mgr/rook.rst                               @ceph/rook @ceph/doc-writers
-
 #ceph-volume
 /src/ceph-volume                                @ceph/ceph-volume
 /doc/ceph-volume                                @ceph/ceph-volume @ceph/doc-writers
@@ -80,7 +40,6 @@ README*                                         @ceph/doc-writers
 /qa/standalone                                  @ceph/core
 /qa/suites/rados                                @ceph/core
 /qa/workunits/erasure-code                      @ceph/core
-/qa/workunits/mgr                               @ceph/core
 /qa/workunits/mon                               @ceph/core
 /qa/workunits/objectstore                       @ceph/core
 /qa/workunits/rados                             @ceph/core
@@ -95,30 +54,12 @@ README*                                         @ceph/doc-writers
 /src/extblkdev                                  @ceph/core
 /src/kv                                         @ceph/core
 /src/librados                                   @ceph/core
-/src/mgr                                        @ceph/core
 /src/mon                                        @ceph/core
 /src/msg                                        @ceph/core
 /src/os                                         @ceph/core
 /src/osd                                        @ceph/core
 /src/osdc                                       @ceph/core
-/src/pybind/mgr/balancer                        @ceph/core
-/src/pybind/mgr/ceph_module.pyi                 @ceph/core
-/src/pybind/mgr/cherrypy_mgr.py                 @ceph/core
-/src/pybind/mgr/crash                           @ceph/core
-/src/pybind/mgr/devicehealth                    @ceph/core
-/src/pybind/mgr/insights                        @ceph/core
-/src/pybind/mgr/localpool                       @ceph/core
-/src/pybind/mgr/mgr_module.py                   @ceph/core
-/src/pybind/mgr/mgr_util.py                     @ceph/core
-/src/pybind/mgr/object_format.py                @ceph/core
-/src/pybind/mgr/osd_perf_query                  @ceph/core
-/src/pybind/mgr/osd_support                     @ceph/core
-/src/pybind/mgr/pg_autoscaler                   @ceph/core
-/src/pybind/mgr/progress                        @ceph/core
-/src/pybind/mgr/requirements.txt                @ceph/core
-/src/pybind/mgr/tox.ini                         @ceph/core
 /src/test/librados                              @ceph/core
-/src/test/mgr                                   @ceph/core
 /src/test/mon                                   @ceph/core
 /src/test/objectstore                           @ceph/core
 /src/tools/ceph_kvstore_tool.cc                 @ceph/core
@@ -164,12 +105,6 @@ README*                                         @ceph/doc-writers
 /src/mon/MDSMonitor.*                           @ceph/core @ceph/cephfs
 /src/mount                                      @ceph/cephfs
 /src/pybind/cephfs                              @ceph/cephfs
-/src/pybind/mgr/mds_autoscaler                  @ceph/cephfs
-/src/pybind/mgr/mirroring                       @ceph/cephfs
-/src/pybind/mgr/snap_schedule                   @ceph/cephfs
-/src/pybind/mgr/stats                           @ceph/cephfs
-/src/pybind/mgr/status                          @ceph/cephfs
-/src/pybind/mgr/volumes                         @ceph/cephfs
 /src/test/client                                @ceph/cephfs
 /src/test/fs                                    @ceph/cephfs
 /src/test/libcephfs                             @ceph/cephfs
@@ -214,7 +149,6 @@ README*                                         @ceph/doc-writers
 /src/krbd.cc                                    @ceph/rbd
 /src/librbd                                     @ceph/rbd
 /src/ocf                                        @ceph/rbd
-/src/pybind/mgr/rbd_support                     @ceph/rbd
 /src/pybind/rbd                                 @ceph/rbd
 /src/rbd*                                       @ceph/rbd
 /src/test/cli/rbd                               @ceph/rbd
@@ -270,7 +204,6 @@ README*                                         @ceph/doc-writers
 /src/mrun                                       @ceph/rgw
 /src/mstart.sh                                  @ceph/rgw
 /src/mstop.sh                                   @ceph/rgw
-/src/pybind/mgr/rgw                             @ceph/rgw
 /src/rgw                                        @ceph/rgw
 /src/s3select                                   @ceph/rgw
 /src/test/cls_2pc_queue                         @ceph/rgw
@@ -295,7 +228,6 @@ README*                                         @ceph/doc-writers
 
 # build scripts and tools
 /ceph.spec.in                                   @ceph/build-sig
-/container                                      @ceph/build-sig
 /debian                                         @ceph/build-sig
 /do_cmake.sh                                    @ceph/build-sig
 /install-deps.sh                                @ceph/build-sig

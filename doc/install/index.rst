@@ -37,7 +37,7 @@ up the cluster.
      - Installing and managing a cluster on Linux :term:`hosts <Host>` that
        have systemd, Python 3, and Podman or Docker. Cephadm supports only
        Octopus and newer :term:`releases <Ceph Release>`.
-     - :ref:`cephadm_deploying_new_cluster`
+     - ``cephadm_deploying_new_cluster``
    * - Rook (recommended for Kubernetes)
      - Running Ceph in Kubernetes, with storage resources and provisioning
        managed through Kubernetes APIs, or connecting a Kubernetes cluster
@@ -76,7 +76,7 @@ a Rook cluster. Use the Rook operator for that.
   devices, and networks for a cluster.
 - :ref:`os-recommendations`: the distributions, kernels, and container hosts
   that each Ceph release is built and tested on.
-- :doc:`/cephadm/compatibility`: the Podman versions that work with each Ceph
+- ``/cephadm/compatibility``: the Podman versions that work with each Ceph
   release, and the cephadm features that are still under development.
 
 .. rubric:: Set Up
@@ -103,16 +103,16 @@ a Rook cluster. Use the Rook operator for that.
 
 .. rubric:: Next Steps
 
-- :doc:`/cephadm/upgrade`: upgrade a cluster that cephadm manages to a new
+- ``/cephadm/upgrade``: upgrade a cluster that cephadm manages to a new
   release.
 - :ref:`rados-operations`: check the cluster's health, monitor it, manage
   :term:`pools <Pools>` and data placement, and add or replace hardware.
 
 .. rubric:: Additional Resources
 
-- :ref:`Cephadm <cephadm>`: managing hosts and services, and the other tasks
+- Cephadm: managing hosts and services, and the other tasks
   that cephadm performs after deployment.
-- :doc:`Troubleshooting cephadm </cephadm/troubleshooting>`: what to check
+- Troubleshooting cephadm: what to check
   when a cephadm command fails or a service stops running.
 - :ref:`start-here`: what Ceph is, and a single-host test cluster to learn
   on.

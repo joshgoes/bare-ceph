@@ -1,4 +1,0 @@
-tasks:
-- cephfs_test_runner:
-    modules:
-      - tasks.cephadm_cases.services.mgmt_gateway.test_transitions.TestSecurityTransitions

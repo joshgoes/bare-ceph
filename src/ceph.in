@@ -212,33 +212,17 @@ def mdsids():
     return l
 
 
-def mgrids():
-    ret, outbuf, outs = json_command(cluster_handle, prefix='mgr dump',
-                                     argdict={'format': 'json'})
-    if ret:
-        raise RuntimeError('Can\'t contact mon for mgr list')
-
-    d = json.loads(outbuf.decode('utf-8'))
-    l = []
-    l.append(d['active_name'])
-    # we can only send tell commands to the active mgr
-    #for i in d['standbys']:
-    #    l.append(i['name'])
-    return l
-
-
 def ids_by_service(service):
     ids = {"mon": monids,
            "osd": osdids,
-           "mds": mdsids,
-           "mgr": mgrids}
+           "mds": mdsids}
     return ids[service]()
 
 
 def validate_target(target):
     """
       this function will return true iff target is a correct
-      target, such as mon.a/osd.2/mds.a/mgr.
+      target, such as mon.a/osd.2/mds.a.
 
       target: array, likes ['osd', '2']
       return: bool, or raise RuntimeError
@@ -250,7 +234,7 @@ def validate_target(target):
         try:
             exist_ids = ids_by_service(service_name)
         except KeyError:
-            print('WARN: {0} is not a legal service name, should be one of mon/osd/mds/mgr'.format(service_name),
+            print('WARN: {0} is not a legal service name, should be one of mon/osd/mds'.format(service_name),
                   file=sys.stderr)
             return False
 
@@ -261,10 +245,10 @@ def validate_target(target):
                   'be one of {0}.'.format('/'.join(exist_ids)), file=sys.stderr)
             return False
 
-    elif len(target) == 1 and target[0] in ['mgr', 'mon']:
+    elif len(target) == 1 and target[0] == 'mon':
         return True
     else:
-        print('WARN: \"{0}\" is not a legal target. it should be one of mon.<id>/osd.<int>/mds.<id>/mgr'.format('.'.join(target)), file=sys.stderr)
+        print('WARN: \"{0}\" is not a legal target. it should be one of mon.<id>/osd.<int>/mds.<id>'.format('.'.join(target)), file=sys.stderr)
         return False
 
 
@@ -338,7 +322,7 @@ def parse_cmdargs(args=None, target='') -> Tuple[argparse.ArgumentParser,
 
     parser.add_argument('-W', '--watch-channel', dest="watch_channel",
                         help="watch live cluster changes on a specific channel "
-                        "(e.g., cluster, audit, cephadm, or '*' for all)")
+                        "(e.g., cluster, audit, or '*' for all)")
 
     parser.add_argument('--version', '-v', action="store_true", help="display version")
     parser.add_argument('--verbose', action="store_true", help="make verbose")
@@ -349,7 +333,7 @@ def parse_cmdargs(args=None, target='') -> Tuple[argparse.ArgumentParser,
                         help="output file location local to the daemon for JSON produced by tell commands")
     parser.add_argument('-f', '--format', choices=['json', 'json-pretty',
                         'xml', 'xml-pretty', 'plain', 'yaml'],
-                        help="Note: yaml is only valid for orch commands", dest='output_format')
+                        dest='output_format')
 
     parser.add_argument('--connect-timeout', dest='cluster_timeout',
                         type=int,
@@ -416,8 +400,7 @@ def do_extended_help(parser, args, target, partial) -> int:
             pass
 
     def help_for_target(target, partial=None):
-        # wait for osdmap because we know this is sent after the mgrmap
-        # and monmap (it's alphabetical).
+        # wait for osdmap because we know this is sent after the monmap.
         cluster_handle.wait_for_latest_osdmap()
         ret, outbuf, outs = json_command(cluster_handle, target=target,
                                          prefix='get_command_descriptions',
@@ -1109,7 +1092,7 @@ def main():
         if len(childargs) >= 2 and childargs[0] == 'tell':
             target = childargs[1].split('.', 1)
             if not validate_target(target):
-                print('target {0} doesn\'t exist; please pass correct target to tell command (e.g., mon.a, osd.1, mds.a, mgr)'.format(childargs[1]), file=sys.stderr)
+                print('target {0} doesn\'t exist; please pass correct target to tell command (e.g., mon.a, osd.1, mds.a)'.format(childargs[1]), file=sys.stderr)
                 return 1
             childargs = childargs[2:]
             hdr('Tell %s commands:' % target[0])
@@ -1129,7 +1112,7 @@ def main():
             return do_extended_help(parser, childargs, target, None)
         else:
             print('target {0} doesn\'t exists, please pass correct target to tell command, such as mon.a/'
-                  'osd.1/mds.a/mgr'.format(childargs[1]), file=sys.stderr)
+                  'osd.1/mds.a'.format(childargs[1]), file=sys.stderr)
             return 1
 
     # implement -w/--watch_*

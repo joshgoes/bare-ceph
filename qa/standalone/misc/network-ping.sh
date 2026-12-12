@@ -25,7 +25,6 @@ function TEST_network_ping_test1() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -45,16 +44,8 @@ function TEST_network_ping_test1() {
     test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
 
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
-
     CEPH_ARGS='' ceph daemon $(get_asok_path osd.0) dump_osd_network 0 | tee $dir/json
     test "$(cat $dir/json | jq '.entries | length')" = "4" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
-
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network 0 | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "12" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
 
     # Wait another 4 cycles to get "5 minute interval"
@@ -64,18 +55,9 @@ function TEST_network_ping_test1() {
     test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
 
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
-
     CEPH_ARGS='' ceph daemon $(get_asok_path osd.0) dump_osd_network 0 | tee $dir/json
     test "$(cat $dir/json | jq '.entries | length')" = "4" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
-
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network 0 | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "12" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
-
 
     # Wait another 10 cycles to get "15 minute interval"
     sleep 50
@@ -84,21 +66,11 @@ function TEST_network_ping_test1() {
     test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
 
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "0" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "1000" || return 1
-
     CEPH_ARGS='' ceph daemon $(get_asok_path osd.0) dump_osd_network 0 | tee $dir/json
     test "$(cat $dir/json | jq '.entries | length')" = "4" || return 1
     test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
 
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network 0 | tee $dir/json
-    test "$(cat $dir/json | jq '.entries | length')" = "12" || return 1
-    test "$(cat $dir/json | jq '.threshold')" = "0" || return 1
-
     # Just check the threshold output matches the input
-    CEPH_ARGS='' ceph daemon $(get_asok_path mgr.x) dump_osd_network 99 | tee $dir/json
-    test "$(cat $dir/json | jq '.threshold')" = "99" || return 1
     CEPH_ARGS='' ceph daemon $(get_asok_path osd.0) dump_osd_network 98 | tee $dir/json
     test "$(cat $dir/json | jq '.threshold')" = "98" || return 1
 
@@ -113,7 +85,6 @@ function TEST_network_ping_test2() {
     export CEPH_ARGS
     export EXTRA_OPTS=" --mon_warn_on_slow_ping_time=0.001"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

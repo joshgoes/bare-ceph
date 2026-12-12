@@ -133,7 +133,7 @@ object data itself lives on a block device or logical volume that BlueStore
 manages directly, so there is no file system to create or mount. Do not format
 the device yourself: use ``ceph-volume`` or ``cephadm`` to prepare it. Those
 tools create the ``osd_data`` directory, populate it, and register the OSD with
-the cluster. See :ref:`ceph-volume` and :ref:`cephadm-deploy-osds`.
+the cluster. See :ref:`ceph-volume` and ``cephadm-deploy-osds``.
 
 For additional configuration details, see `OSD Config Reference`_.
 
@@ -208,7 +208,7 @@ option is present only for the sake of backward compatibility. New tools and
 deployments cannot be relied upon to accommodate this option.
 
 If you need to allow multiple clusters to exist on the same host, use
-:ref:`cephadm`, which runs each cluster's daemons in containers and keeps
+``cephadm``, which runs each cluster's daemons in containers and keeps
 their data under the cluster's fsid (``/var/lib/ceph/<fsid>``).
 
 .. _Hardware Recommendations: ../../../start/hardware-recommendations

@@ -132,7 +132,6 @@ function TEST_a_classic_save_outputs() {
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true \
       --osd_pool_default_crimson=false || return 1
-    run_mgr $dir x || return 1
 
     # Run classic OSD first
     echo "=== Running Classic OSD ==="
@@ -158,7 +157,6 @@ function TEST_b_crimson_save_and_compare() {
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true \
       --osd_pool_default_crimson=true || return 1
-    run_mgr $dir x || return 1
 
     echo "=== Running Crimson OSD ==="
     run_crimson_osd $dir 0 || return 1

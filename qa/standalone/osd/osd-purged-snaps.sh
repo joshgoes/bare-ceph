@@ -33,7 +33,6 @@ function setup_cluster() {
     local dir=$1
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     ceph osd crush reweight osd.0 0 || return 1

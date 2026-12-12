@@ -1676,7 +1676,7 @@ General
 * A new deployment tool called **cephadm** has been introduced that
   integrates Ceph daemon deployment and management via containers
   into the orchestration layer.  For more information see
-  :ref:`cephadm`.
+  ``cephadm``.
 * Health alerts can now be muted, either temporarily or permanently.
 * Health alerts are now raised for recent Ceph daemons crashes.
 * A simple 'alerts' module has been introduced to send email
@@ -1704,7 +1704,7 @@ General
 Dashboard
 ~~~~~~~~~
 
-The :ref:`mgr-dashboard` has gained a lot of new features and functionality:
+The ``mgr-dashboard`` has gained a lot of new features and functionality:
 
 * UI Enhancements
 

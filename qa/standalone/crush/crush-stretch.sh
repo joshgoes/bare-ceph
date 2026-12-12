@@ -610,7 +610,6 @@ function TEST_stretch_ec_stretch_set() {
     run_mon $dir b --public-addr=$CEPH_MON_B || return 1
     run_mon $dir c --public-addr=$CEPH_MON_C || return 1
     # wait_for_clean reads the PGs from the manager
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1

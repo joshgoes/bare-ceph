@@ -17,7 +17,6 @@ pages hold the numbers you need while you plan.
 
    Beginner's Guide <beginners-guide>
    ceph-cluster-components
-   quick-start-cephadm
    quick-rbd
    quick-rgw
    Hardware Recommendations <hardware-recommendations>
@@ -41,8 +40,6 @@ Read these before you install anything.
 
 .. rubric:: Set Up
 
-- :ref:`Deploying a Single-Host Test Cluster <quick-start-cephadm>`: a working
-  cluster on one machine, for learning and testing.
 - :ref:`Creating and Mounting a Block Device <quick-rbd>`: a first block
   device on the new cluster.
 - :ref:`Storing Objects with the Ceph Object Gateway <quick-rgw>`: a first S3
@@ -71,9 +68,8 @@ Read these before you install anything.
 
 .. rubric:: Next Steps
 
-- Deploy a production cluster. See :ref:`cephadm_deploying_new_cluster`, or
-  :ref:`install-overview` for the other installation methods, including Rook
-  for Kubernetes.
+- Deploy a production cluster. See :ref:`install-overview` for installation
+  methods.
 - Set up the kind of storage that your applications need:
   :ref:`Ceph Block Device <ceph_block_device>`,
   :ref:`Ceph File System <ceph-file-system>`,

@@ -86,7 +86,7 @@ directory.
 The admin socket's default path is ``/var/run/ceph/ceph-mon.ID.asok``. It
 is possible to override the admin socket's default location. If the default
 location has been overridden, then the admin socket will be elsewhere. For
-cephadm clusters, see :ref:`cephadm-admin-socket`.
+cephadm clusters, see ``cephadm-admin-socket``.
 
 To find the directory of the admin socket, check either your ``ceph.conf`` for
 an alternative path or run a command of the following form:

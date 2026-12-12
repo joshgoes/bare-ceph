@@ -26,7 +26,6 @@ function TEST_bad_inc_map() {
     local dir=$1
 
     run_mon $dir a
-    run_mgr $dir x
     run_osd $dir 0
     run_osd $dir 1
     run_osd $dir 2

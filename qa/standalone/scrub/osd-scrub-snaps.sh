@@ -54,7 +54,6 @@ function TEST_remove_clone_metadata() {
     local -a clones
 
     run_mon $dir a --osd_pool_default_size=1 || return 1
-    run_mgr $dir x || return 1
     run_osd $dir $osd || return 1
     ceph osd set noscrub || return 1
     ceph osd set nodeep-scrub || return 1
@@ -267,7 +266,6 @@ function TEST_scrub_snaps() {
     TESTDATA="testdata.$$"
 
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd || return 1
@@ -829,7 +827,6 @@ function _scrub_snaps_multi() {
     TESTDATA="testdata.$$"
 
     run_mon $dir a --osd_pool_default_size=$OSDS || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd || return 1

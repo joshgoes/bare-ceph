@@ -119,7 +119,6 @@ function do_recovery_out1() {
     local type=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -186,7 +185,6 @@ function TEST_recovery_sizeup() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -241,7 +239,6 @@ function TEST_recovery_sizedown() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -307,7 +304,6 @@ function TEST_recovery_undersized() {
 
     local osds=3
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $(seq 0 $(expr $osds - 1))
     do
       run_osd $dir $i || return 1
@@ -384,7 +380,6 @@ function TEST_recovery_erasure_remapped() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 || return 1
     run_osd $dir 1 || return 1
     run_osd $dir 2 || return 1
@@ -442,7 +437,6 @@ function TEST_recovery_multi() {
 
     local osds=6
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $(seq 0 $(expr $osds - 1))
     do
       run_osd $dir $i || return 1
@@ -511,7 +505,6 @@ function TEST_recovery_last_degraded_latching() {
 
     # Setup Cluster
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $(seq 0 $(expr $osds - 1)); do
       run_osd $dir $i || return 1
     done
@@ -636,7 +629,6 @@ function TEST_recovery_last_degraded_undersized() {
 
     # 1. Setup Cluster
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $(seq 0 $(expr $osds - 1)); do
       run_osd $dir $i || return 1
     done
@@ -749,7 +741,6 @@ function TEST_rebuild_perf_ec_increments() {
     local gap_secs=5
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       # debug-osd=15 so the "rebuild-stats: latched/recorded" lines emitted
@@ -976,7 +967,6 @@ function TEST_rebuild_perf_multihop_handover() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -1153,7 +1143,6 @@ function TEST_rebuild_perf_empty_pg_counted() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -1260,7 +1249,6 @@ function TEST_rebuild_perf_pg_split_inherits_latch() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -1566,7 +1554,6 @@ function TEST_rebuild_perf_recovering_case() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -1673,7 +1660,6 @@ function TEST_rebuild_perf_backfilling_case() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       # Deliberately small osd_min/max_pg_log_entries, same technique
@@ -1849,7 +1835,6 @@ function TEST_rebuild_perf_backfill_toofull_pause_case() {
     local poolbase=rebuildperftoofull
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       # fake_statfs_for_testing is sized (5300000) for this test's own
@@ -2109,7 +2094,6 @@ function TEST_rebuild_perf_backfill_toofull_revoke_case() {
     local fakespace=15000000
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       # osd_min/max_pg_log_entries + osd_pg_log_trim_min force the
@@ -2399,7 +2383,6 @@ function TEST_rebuild_perf_recovery_unfound_case() {
     local testobj=obj75
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 2)
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -2595,7 +2578,6 @@ function TEST_rebuild_perf_backfill_remote_revoke_resumes_case() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       # osd_async_recovery_min_cost set well above the 150-object-per-pool
@@ -2918,7 +2900,6 @@ function TEST_rebuild_perf_immediate_write_on_latch_transition() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -3005,7 +2986,6 @@ function TEST_rebuild_perf_active_rebuild_handover() {
     local OSDS=4
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 \
@@ -3170,7 +3150,6 @@ function TEST_rebuild_perf_replica_history_survives_handover_after_close() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 || return 1
@@ -3361,7 +3340,6 @@ function TEST_rebuild_perf_replica_history_shares_handover_after_open() {
     local OSDS=3
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true --debug-osd=15 \

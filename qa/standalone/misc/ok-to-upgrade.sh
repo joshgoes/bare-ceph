@@ -67,7 +67,6 @@ function TEST_ok_to_upgrade_invalid_args() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 --osd-mclock-skip-benchmark=true || return 1
 
     # test with no args
@@ -106,7 +105,6 @@ function TEST_ok_to_upgrade_replicated_pool() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
@@ -223,7 +221,6 @@ function TEST_ok_to_upgrade_erasure_pool() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do
@@ -328,44 +325,6 @@ function TEST_ok_to_upgrade_erasure_pool() {
     test $num_osds_upgraded -eq $OSDS || return 1
 }
 
-function TEST_ok_to_upgrade_bad_osd_version() {
-    local dir=$1
-    local poolname="test"
-    local OSDS=3
-    local ceph_version="01.2.3-1234-g1234deed"
-
-    CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
-
-    run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
-
-    for osd in $(seq 0 $(expr $OSDS - 1))
-    do
-      run_osd $dir $osd --osd-mclock-skip-benchmark=true || return 1
-    done
-
-    create_pool $poolname 8 8
-    ceph osd pool set $poolname min_size 1
-    sleep 5
-
-    wait_for_clean || return 1
-
-    # Set the option to enable testing metadata errors
-    ceph config set mgr mgr_test_metadata_error true
-
-    # Test for upgradability with min_size=1
-    local exp_osds_upgradable=0
-    local exp_osds_bad_version=3
-    local crush_bucket=$(ceph osd tree | grep host | awk '{ print $4 }')
-    local res=$(ceph osd ok-to-upgrade $crush_bucket $ceph_version --format=json)
-    test $(echo $res | jq '.all_osds_upgraded') = false || return 1
-    test $(echo $res | jq '.ok_to_upgrade') = false || return 1
-    local num_osds_upgradable=$(echo $res | jq '.osds_ok_to_upgrade | length')
-    test $exp_osds_upgradable = $num_osds_upgradable || return 1
-    local num_osds_bad_version=$(echo $res | jq '.bad_no_version | length')
-    test $num_osds_bad_version -eq 3 || return 1
-}
-
 function TEST_ok_to_upgrade_chassis_bucket() {
     local dir=$1
     local poolname="test"
@@ -375,7 +334,6 @@ function TEST_ok_to_upgrade_chassis_bucket() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1)); do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true || return 1
@@ -457,7 +415,6 @@ function TEST_ok_to_upgrade_rack_bucket() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1)); do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true || return 1
@@ -536,7 +493,6 @@ function TEST_ok_to_upgrade_rack_chassis_bucket() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1)); do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true || return 1
@@ -644,7 +600,6 @@ function TEST_ok_to_upgrade_osd_order_by_pg_count() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1)); do
       run_osd $dir $osd --osd-mclock-skip-benchmark=true || return 1
@@ -734,7 +689,6 @@ function TEST_ok_to_upgrade_last_acting_outside_set() {
     CEPH_ARGS="$ORIG_CEPH_ARGS --mon-host=$CEPH_MON "
 
     run_mon $dir a --public-addr=$CEPH_MON || return 1
-    run_mgr $dir x || return 1
 
     for osd in $(seq 0 $(expr $OSDS - 1))
     do

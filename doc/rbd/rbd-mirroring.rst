@@ -722,12 +722,12 @@ For example, to deploy one ``rbd-mirror`` daemon on each of two hosts::
 
         $ ceph orch apply rbd-mirror --placement="host1 host2"
 
-See :ref:`orchestrator-cli-placement-spec` for the placement syntax and
-:ref:`orchestrator-cli-service-spec` for service specifications.
+See ``orchestrator-cli-placement-spec`` for the placement syntax and
+``orchestrator-cli-service-spec`` for service specifications.
 
 If you prefer to give the daemons a configuration file and keyring for the
 peer cluster instead, add them to the ``rbd-mirror`` service specification
-with ``custom_configs`` (see :ref:`cephadm-custom-config-files`). Name the
+with ``custom_configs`` (see ``cephadm-custom-config-files``). Name the
 files after the peer's site name. The daemon looks for
 ``/etc/ceph/{cluster-name}.conf`` and
 ``/etc/ceph/{cluster-name}.{client-name}.keyring``, as described in

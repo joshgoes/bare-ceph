@@ -84,7 +84,7 @@ By default, daemons `bind`_ to ports within the ``6800:7568`` range. You may
 configure this range at your discretion. Before configuring your IP tables,
 check the default ``iptables`` configuration.
 
-For every port that a cephadm-managed cluster uses, see :ref:`cephadm-ports`.
+For every port that a cephadm-managed cluster uses, see ``cephadm-ports``.
 
 .. prompt:: bash $
 
@@ -391,7 +391,7 @@ Before you enable RDMA, check the following:
   up RDMA unless its locked-memory limit (``ulimit -l``) is unlimited.
 - Containers. cephadm configures RDMA device access and an unlimited
   locked-memory limit only for NFS daemons that have ``enable_rdma`` set (see
-  the NFS over RDMA section of :ref:`deploy-cephadm-nfs-ganesha`). For other
+  the NFS over RDMA section of ``deploy-cephadm-nfs-ganesha``). For other
   daemons that run in containers, check that the container can open the RDMA
   device and that its locked-memory limit is high enough.
 

@@ -60,7 +60,7 @@ The ``[ident|fault]`` parameter determines which kind of light will blink.  By
 default, the ``ident`` light is used.
 
 .. note:: This command works only if the Cephadm or the Rook
-   :ref:`orchestrator <orchestrator-cli-module>` module is enabled.  To see
+   orchestrator module is enabled.  To see
    which orchestrator module is enabled, run the following command:
 
    .. prompt:: bash $

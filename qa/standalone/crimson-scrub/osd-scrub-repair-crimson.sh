@@ -60,7 +60,7 @@ function run() {
     # Parse --debug and --noremove flags (may appear anywhere in the argument list).
     # --debug:    append --debug to CRIMSON_EXTRA_OPTS so only run_crimson_osd
     #             picks it up.  Must NOT go into EXTRA_OPTS because run_mon,
-    #             run_mgr, etc. pass EXTRA_OPTS to ceph-mon/ceph-mgr which do
+    #             etc. pass EXTRA_OPTS to ceph-mon which does
     #             not accept a bare --debug flag (they require --debug-<subsystem>).
     # --noremove: set NOREMOVE=1 so teardown() skips "rm -fr $dir".
     local new_args=()
@@ -198,7 +198,6 @@ function TEST_corrupt_and_repair_replicated() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore || return 1
     run_crimson_osd $dir 1 --osd_objectstore=seastore || return 1
     create_rbd_pool || return 1
@@ -220,7 +219,6 @@ function TEST_allow_oper_initiated_scrub_during_recovery() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
 
     local ceph_osd_args="--osd_objectstore=seastore \
         --osd_scrub_during_recovery=false \
@@ -245,7 +243,6 @@ function TEST_allow_repair_during_recovery() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore \
                    --osd_scrub_during_recovery=false \
                    --osd_debug_pretend_recovery_active=true || return 1
@@ -533,7 +530,6 @@ function TEST_auto_repair_seastore_tag() {
     # Launch a cluster with 3 seconds scrub interval
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     # Set scheduler to "wpq" until there's a reliable way to query scrub states
     # with "--osd-scrub-sleep" set to 0. The "mclock_scheduler" overrides the
     # scrub sleep to 0 and as a result the checks in the test fail.
@@ -588,7 +584,6 @@ function TEST_auto_repair_seastore_scrub() {
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_objectstore=seastore \
             --osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
@@ -645,7 +640,6 @@ function TEST_auto_repair_seastore_failed() {
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_objectstore=seastore \
             --osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
@@ -715,7 +709,6 @@ function TEST_auto_repair_seastore_failed_norecov() {
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_objectstore=seastore \
             --osd-scrub-auto-repair=true \
             --osd_deep_scrub_randomize_ratio=0 \
@@ -773,7 +766,6 @@ function TEST_repair_stats() {
     # Launch a cluster with 5 seconds scrub interval
     run_mon $dir a || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd_objectstore=seastore \
             --osd_deep_scrub_randomize_ratio=0 \
             --osd-scrub-interval-randomize-ratio=0"
@@ -845,7 +837,6 @@ function TEST_corrupt_scrub_replicated() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore || return 1
     run_crimson_osd $dir 1 --osd_objectstore=seastore || return 1
     create_rbd_pool || return 1
@@ -3531,7 +3522,6 @@ function TEST_periodic_scrub_replicated() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0"
     run_crimson_osd $dir 0 $ceph_osd_args --osd_objectstore=seastore || return 1
@@ -3622,9 +3612,8 @@ function TEST_scrub_warning() {
     local conf_overdue_seconds=$(calc $i7_days + $i1_day + \( $i7_days \* $overdue \) )
     local pool_overdue_seconds=$(calc $i14_days + $i1_day + \( $i14_days \* $overdue \) )
 
-    run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
+    run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true --mon_warn_pg_not_scrubbed_ratio=${overdue} --mon_warn_pg_not_deep_scrubbed_ratio=${overdue} || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mon_warn_pg_not_scrubbed_ratio=${overdue} --mon_warn_pg_not_deep_scrubbed_ratio=${overdue} || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore --osd_scrub_backoff_ratio=0 || return 1
 
     for i in $(seq 1 $(expr $scrubs + $deep_scrubs))
@@ -3700,7 +3689,6 @@ function TEST_request_scrub_priority() {
 
     run_mon $dir a --osd_pool_default_size=1 --mon_allow_pool_size_one=true || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0"
     run_crimson_osd $dir 0 $ceph_osd_args --osd_objectstore=seastore || return 1
@@ -3757,7 +3745,6 @@ function TEST_corrupt_snapset_scrub_rep() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x || return 1
     run_crimson_osd $dir 0 --osd_objectstore=seastore || return 1
     run_crimson_osd $dir 1 --osd_objectstore=seastore || return 1
     create_rbd_pool || return 1
@@ -4023,7 +4010,6 @@ function TEST_dual_store_replicated_cluster() {
 
     run_mon $dir a --osd_pool_default_size=2 || return 1
     apply_crimson_config || return 1
-    run_mgr $dir x --mgr_stats_period=1 || return 1
     local ceph_osd_args="--osd-scrub-interval-randomize-ratio=0 --osd-deep-scrub-randomize-ratio=0 "
     ceph_osd_args+="--osd_scrub_backoff_ratio=0 --osd_stats_update_period_not_scrubbing=3 "
     ceph_osd_args+="--osd_stats_update_period_scrubbing=2 --osd_op_queue=wpq --osd_scrub_auto_repair=0 "

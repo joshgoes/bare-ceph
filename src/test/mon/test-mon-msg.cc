@@ -536,7 +536,7 @@ TEST_F(MonAuthBypassTest, MMonSubscribeKV_Success)
 
 TEST_F(MonAuthBypassTest, MMonSubscribeMDS_AuthBypass)
 {
-  setup_low_priv_client("test_mds_sub", "[\"mon\", \"allow service osd r, allow service mgr r\"]");
+  setup_low_priv_client("test_mds_sub", "[\"mon\", \"allow service osd r\"]");
 
   auto m = new MMonSubscribe();
   m->what["mdsmap"] = ceph_mon_subscribe_item();
@@ -555,7 +555,7 @@ TEST_F(MonAuthBypassTest, MMonSubscribeMDS_AuthBypass)
 
 TEST_F(MonAuthBypassTest, MMonSubscribeOSD_AuthBypass)
 {
-  setup_low_priv_client("test_osd_sub", "[\"mon\", \"allow service mds r, allow service mgr r\"]");
+  setup_low_priv_client("test_osd_sub", "[\"mon\", \"allow service mds r\"]");
 
   auto m = new MMonSubscribe();
   m->what["osdmap"] = ceph_mon_subscribe_item();
@@ -574,7 +574,7 @@ TEST_F(MonAuthBypassTest, MMonSubscribeOSD_AuthBypass)
 
 TEST_F(MonAuthBypassTest, MMonSubscribeOSDPGCreates_AuthBypass)
 {
-  setup_low_priv_client("test_pg_sub", "[\"mon\", \"allow r, allow service mgr r\", \"osd\", \"allow r\"]");
+  setup_low_priv_client("test_pg_sub", "[\"mon\", \"allow r\", \"osd\", \"allow r\"]");
 
   auto m = new MMonSubscribe();
   m->what["osd_pg_creates"] = ceph_mon_subscribe_item();

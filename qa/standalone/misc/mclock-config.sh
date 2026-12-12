@@ -39,7 +39,6 @@ function TEST_profile_builtin_to_custom() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 --osd_op_queue=mclock_scheduler || return 1
 
     # Verify the default mclock profile on the OSD
@@ -95,7 +94,6 @@ function TEST_profile_custom_to_builtin() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     run_osd $dir 0 --osd_op_queue=mclock_scheduler || return 1
 
     # Verify the default mclock profile on the OSD
@@ -205,7 +203,6 @@ function TEST_recovery_limit_adjustment_mclock() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 --osd_op_queue=mclock_scheduler || return 1
     local osd0=$(get_asok_path osd.0)
@@ -240,7 +237,6 @@ function TEST_backfill_limit_adjustment_mclock() {
 
     setup $dir || return 1
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
 
     run_osd $dir 0 --osd_op_queue=mclock_scheduler || return 1
     local osd0=$(get_asok_path osd.0)

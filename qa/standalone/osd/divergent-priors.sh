@@ -60,7 +60,6 @@ function TEST_divergent() {
     local num_osds=3
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i || return 1
@@ -233,7 +232,6 @@ function TEST_divergent_ec() {
     local num_osds=3
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i || return 1
@@ -428,7 +426,6 @@ function TEST_divergent_2() {
     local num_osds=3
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i || return 1
@@ -636,7 +633,6 @@ function TEST_divergent_3() {
     local num_osds=3
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i || return 1
@@ -881,7 +877,6 @@ function TEST_divergent_vulnerability_window() {
     local num_osds=3
     local osds="$(seq 0 $(expr $num_osds - 1))"
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for i in $osds
     do
       run_osd $dir $i --debug-osd=15 || return 1

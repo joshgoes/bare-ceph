@@ -13,11 +13,9 @@ set(CEPH_SYSTEMD_ENV_DIR "/etc/sysconfig"
   CACHE PATH "Location for systemd service environmental variable settings files")
 set(SYSTEMD_ENV_FILE "${CEPH_SYSTEMD_ENV_DIR}/ceph")
 foreach(service
-    ceph-crash
     ceph-exporter@
     ceph-fuse@
     ceph-mds@
-    ceph-mgr@
     ceph-mon@
     ceph-osd@
     ceph-radosgw@
@@ -39,7 +37,6 @@ install(FILES
   ceph.target
   ceph-fuse.target
   ceph-osd.target
-  ceph-mgr.target
   ceph-mon.target
   ceph-mds.target
   ceph-radosgw.target

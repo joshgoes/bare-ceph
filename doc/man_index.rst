@@ -22,8 +22,6 @@
    man/8/ceph-run
    man/8/ceph-syn
    man/8/ceph
-   man/8/cephadm
-   man/8/cephfs-top
    man/8/cephfs-mirror
    man/8/cephfs-shell
    man/8/crushdiff

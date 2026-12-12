@@ -36,7 +36,6 @@ function run() {
         setup $dir || return 1
 	# set warning amount in case default changes
         run_mon $dir a --mon_osd_warn_num_repaired=$warnings || return 1
-	run_mgr $dir x || return 1
 	ceph osd pool create foo 8 || return 1
 
         $func $dir || return 1

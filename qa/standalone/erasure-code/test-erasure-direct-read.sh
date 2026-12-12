@@ -51,7 +51,6 @@ function TEST_direct_sparse_read_trimmed_to_zero() {
     local dir=$1
 
     run_mon $dir a || return 1
-    run_mgr $dir x || return 1
     for id in 0 1 2 ; do
         run_osd $dir $id || return 1
     done

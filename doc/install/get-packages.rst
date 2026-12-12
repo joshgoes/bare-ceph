@@ -11,7 +11,7 @@
 Set up the Ceph package repository on each :term:`host <Host>`, or download
 the packages. Hosts managed by :term:`cephadm` run the daemons in containers
 and need no Ceph packages; install ``ceph-common`` on them only if you want
-the command-line tools there (see :ref:`cephadm-enable-cli`).
+the command-line tools there (see ``cephadm-enable-cli``).
 
 Prerequisites
 =============
@@ -24,7 +24,7 @@ Prerequisites
 - Access to ``download.ceph.com``, or to a mirror near you; see
   :ref:`install-mirrors`.
 - For the cephadm route, ``cephadm`` installed as described in
-  :ref:`get-cephadm`.
+  ``get-cephadm``.
 
 .. _configure-repositories-manually:
 
@@ -359,7 +359,7 @@ Downloading Packages Manually
 
 For a host without internet access, download the packages, with every
 dependency, on a host that has access, and copy them over. For a cluster that
-cephadm deploys, see :ref:`cephadm-airgap` instead. Copy the release key,
+cephadm deploys, see ``cephadm-airgap`` instead. Copy the release key,
 ``https://download.ceph.com/keys/release.asc``, as well, and install it on the
 target host as in step 1 of `Debian and Ubuntu`_ or `RHEL`_; without it, the
 package manager cannot verify the packages and shows security warnings.
@@ -428,7 +428,7 @@ Troubleshooting
 
 - **"cephadm: command not found".** ``cephadm`` is not installed, or you
   downloaded the binary with ``curl``. Install it as described in
-  :ref:`get-cephadm`, or run the binary as ``./cephadm`` from its directory.
+  ``get-cephadm``, or run the binary as ``./cephadm`` from its directory.
 - **"version must be in the form x.y.z (e.g., 15.2.0)".** Give ``--version``
   a full version, such as ``20.2.4``.
 - **"failed to fetch repository metadata. please check the provided
@@ -477,7 +477,7 @@ Next Steps
 ==========
 
 - :ref:`install_storage_cluster`: install the packages with APT or DNF.
-- :ref:`cephadm_deploying_new_cluster`: deploy a cluster with cephadm.
+- ``cephadm_deploying_new_cluster``: deploy a cluster with cephadm.
 - :ref:`manual-deployment`: deploy a cluster by hand on hosts that have the
   packages.
 
