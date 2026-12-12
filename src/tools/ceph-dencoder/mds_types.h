@@ -132,17 +132,11 @@ TYPE_FEATUREFUL_NOCOPY(ETableServer)
 #include "mds/events/EUpdate.h"
 TYPE_FEATUREFUL_NOCOPY(EUpdate)
 
-#include "mgr/MetricTypes.h"
-TYPE(MDSMetricPayload)
-TYPE(MetricReportMessage)
-TYPE(MDSConfigPayload)
-
 #include "mds/mdstypes.h"
 TYPE(metareqid_t)
 TYPE(feature_bitset_t)
 TYPE(dirfrag_t)
 TYPE(client_metadata_t)
-TYPE(MDSPerfMetricReport)
 TYPE(metric_spec_t)
 
 #include "messages/MMDSBeacon.h"

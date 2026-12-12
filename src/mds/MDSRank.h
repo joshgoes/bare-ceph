@@ -154,7 +154,6 @@ class Messenger;
 class MetricAggregator;
 class Objecter;
 class MonClient;
-class MgrClient;
 class Finisher;
 class Server;
 class ScrubStack;
@@ -191,7 +190,6 @@ class MDSRank {
         std::unique_ptr<MDSMap> & mdsmap_,
         Messenger *msgr,
         MonClient *monc_,
-        MgrClient *mgrc,
         Context *respawn_hook_,
         Context *suicide_hook_,
 	boost::asio::io_context& ioc);
@@ -662,7 +660,6 @@ class MDSRank {
 
     Messenger *messenger;
     MonClient *monc;
-    MgrClient *mgrc;
 
     Context *respawn_hook;
     Context *suicide_hook;
@@ -671,20 +668,11 @@ class MDSRank {
     uint64_t extraordinary_events_dump_interval = 0;
     double inject_journal_corrupt_dentry_first = 0.0;
 private:
-    bool send_status = true;
-
     // The metadata pool won't change in the whole life time of the fs,
     // with this we can get rid of the mds_lock in many places too.
     int64_t metadata_pool = -1;
 
-    // "task" string that gets displayed in ceph status
-    inline static const std::string SCRUB_STATUS_KEY = "scrub status";
-
     bool client_eviction_dump = false;
-
-    void get_task_status(std::map<std::string, std::string> *status);
-    void schedule_update_timer_task();
-    void send_task_status();
 
     void inmemory_logger();
     bool is_rank0() const {
@@ -717,7 +705,6 @@ public:
       std::unique_ptr<MDSMap> &mdsmap_,
       Messenger *msgr,
       MonClient *monc_,
-      MgrClient *mgrc,
       Context *respawn_hook_,
       Context *suicide_hook_,
       boost::asio::io_context& ioc);

@@ -24,7 +24,6 @@
 #include "include/buffer_fwd.h"
 #include "include/types.h" // for ceph_tid_t
 #include "messages/MCommand.h"
-#include "messages/MMgrCommand.h"
 #include "msg/Connection.h" // for ConnectionRef
 
 class Context;
@@ -44,21 +43,13 @@ class CommandOp
   std::string  *outs;
 
   MessageRef get_message(const uuid_d &fsid,
-			 bool mgr=false) const
+			 [[maybe_unused]] bool mgr=false) const
   {
-    if (mgr) {
-      auto m = ceph::make_message<MMgrCommand>(fsid);
-      m->cmd = cmd;
-      m->set_data(inbl);
-      m->set_tid(tid);
-      return m;
-    } else {
-      auto m = ceph::make_message<MCommand>(fsid);
-      m->cmd = cmd;
-      m->set_data(inbl);
-      m->set_tid(tid);
-      return m;
-    }
+    auto m = ceph::make_message<MCommand>(fsid);
+    m->cmd = cmd;
+    m->set_data(inbl);
+    m->set_tid(tid);
+    return m;
   }
 
   CommandOp(const ceph_tid_t t) : tid(t), multi_target_id(0), on_finish(nullptr),

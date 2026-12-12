@@ -1,5 +1,4 @@
 from setuptools import setup, find_packages
-import os
 
 
 setup(
@@ -15,15 +14,11 @@ setup(
     url="https://github.com/ceph/ceph",
     zip_safe = False,
     install_requires=[
-        'ceph',
         'packaging',
     ],
-    dependency_links=[''.join(['file://', os.path.join(os.getcwd(), '../',
-                                                       'python-common#egg=ceph-1.0.0')])],
     tests_require=[
         'pytest >=2.1.3',
         'tox',
-        'ceph',
     ],
     entry_points = dict(
         console_scripts = [

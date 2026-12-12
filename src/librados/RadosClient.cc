@@ -269,10 +269,8 @@ int librados::RadosClient::connect()
   objecter->set_honor_pool_migration();
 
   monclient.set_messenger(messenger);
-  mgrclient.set_messenger(messenger);
 
   objecter->init();
-  messenger->add_dispatcher_head(&mgrclient);
   messenger->add_dispatcher_tail(objecter);
   messenger->add_dispatcher_tail(this);
 
@@ -280,7 +278,7 @@ int librados::RadosClient::connect()
 
   ldout(cct, 1) << "setting wanted keys" << dendl;
   monclient.set_want_keys(
-      CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD | CEPH_ENTITY_TYPE_MGR);
+      CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD);
   ldout(cct, 1) << "calling monclient init" << dendl;
   err = monclient.init();
   if (err) {
@@ -296,23 +294,6 @@ int librados::RadosClient::connect()
     goto out;
   }
   messenger->set_myname(entity_name_t::CLIENT(monclient.get_global_id()));
-
-  // Detect older cluster, put mgrclient into compatible mode
-  mgrclient.set_mgr_optional(
-      !get_required_monitor_features().contains_all(
-        ceph::features::mon::FEATURE_LUMINOUS));
-
-  // MgrClient needs this (it doesn't have MonClient reference itself)
-  monclient.sub_want("mgrmap", 0, 0);
-  monclient.renew_subs();
-
-  if (service_daemon) {
-    ldout(cct, 10) << __func__ << " registering as " << service_name << "."
-		   << daemon_name << dendl;
-    mgrclient.service_daemon_register(service_name, daemon_name,
-				      daemon_metadata);
-  }
-  mgrclient.init();
 
   objecter->set_client_incarnation(0);
   objecter->start();
@@ -367,7 +348,6 @@ void librados::RadosClient::shutdown()
   if (need_objecter) {
     objecter->shutdown();
   }
-  mgrclient.shutdown();
 
   monclient.shutdown();
   if (messenger) {
@@ -872,22 +852,10 @@ int librados::RadosClient::mgr_command(vector<string>&& cmd,
 				       bufferlist &&inbl,
 				       bufferlist *outbl, string *outs)
 {
-  std::lock_guard l(lock);
-
-  C_SaferCond cond;
-  int r = mgrclient.start_command(std::move(cmd), std::move(inbl), outbl, outs, &cond);
-  if (r < 0)
-    return r;
-
-  lock.unlock();
-  if (rados_mon_op_timeout.count() > 0) {
-    r = cond.wait_for(rados_mon_op_timeout);
-  } else {
-    r = cond.wait();
+  if (outs) {
+    *outs = "ceph-mgr is not supported in bare-ceph";
   }
-  lock.lock();
-
-  return r;
+  return -ENOTSUP;
 }
 
 int librados::RadosClient::mgr_command(
@@ -896,22 +864,10 @@ int librados::RadosClient::mgr_command(
   bufferlist &&inbl,
   bufferlist *outbl, string *outs)
 {
-  std::lock_guard l(lock);
-
-  C_SaferCond cond;
-  int r = mgrclient.start_tell_command(std::move(name), std::move(cmd), std::move(inbl), outbl, outs, &cond);
-  if (r < 0)
-    return r;
-
-  lock.unlock();
-  if (rados_mon_op_timeout.count() > 0) {
-    r = cond.wait_for(rados_mon_op_timeout);
-  } else {
-    r = cond.wait();
+  if (outs) {
+    *outs = "ceph-mgr is not supported in bare-ceph";
   }
-  lock.lock();
-
-  return r;
+  return -ENOTSUP;
 }
 
 
@@ -1096,22 +1052,9 @@ int librados::RadosClient::service_daemon_register(
     return -EINVAL;
   }
 
-  collect_sys_info(&daemon_metadata, cct);
-
-  ldout(cct,10) << __func__ << " " << service << "." << name << dendl;
+  ldout(cct, 10) << __func__ << " " << service << "." << name
+                 << " (no-op in bare-ceph)" << dendl;
   service_daemon = true;
-  service_name = service;
-  daemon_name = name;
-  daemon_metadata.insert(metadata.begin(), metadata.end());
-
-  if (state == DISCONNECTED) {
-    return 0;
-  }
-  if (state == CONNECTING) {
-    return -EBUSY;
-  }
-  mgrclient.service_daemon_register(service_name, daemon_name,
-				    daemon_metadata);
   return 0;
 }
 
@@ -1121,7 +1064,7 @@ int librados::RadosClient::service_daemon_update_status(
   if (state != CONNECTED) {
     return -ENOTCONN;
   }
-  return mgrclient.service_daemon_update_status(std::move(status));
+  return 0;
 }
 
 mon_feature_t librados::RadosClient::get_required_monitor_features() const
@@ -1141,7 +1084,7 @@ int librados::RadosClient::get_inconsistent_pgs(int64_t pool_id,
   };
   bufferlist outbl;
   string outstring;
-  if (auto ret = mgr_command(std::move(cmd), {}, &outbl, &outstring); ret) {
+  if (auto ret = mon_command(std::move(cmd), {}, &outbl, &outstring); ret) {
     return ret;
   }
   if (!outbl.length()) {

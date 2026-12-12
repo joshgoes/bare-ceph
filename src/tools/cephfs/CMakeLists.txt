@@ -66,8 +66,3 @@ option(WITH_CEPHFS_SHELL "install cephfs-shell" OFF)
 if(WITH_CEPHFS_SHELL)
   add_subdirectory(shell)
 endif()
-
-option(WITH_CEPHFS_TOP "install cephfs-top utility" ON)
-if(WITH_CEPHFS_TOP)
-  add_subdirectory(top)
-endif()

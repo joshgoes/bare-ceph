@@ -22,7 +22,6 @@
 #include "common/LogClient.h"
 #include "common/fair_mutex.h"
 #include "common/Timer.h"
-#include "mgr/MgrClient.h"
 #include "msg/Dispatcher.h"
 
 #include "Beacon.h"
@@ -131,7 +130,6 @@ class MDSDaemon : public Dispatcher {
   Messenger    *messenger;
   MonClient    *monc;
   boost::asio::io_context& ioctx;
-  MgrClient     mgrc;
   std::unique_ptr<MDSMap> mdsmap;
   LogClient    log_client;
   LogChannelRef clog;

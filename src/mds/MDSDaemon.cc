@@ -91,7 +91,6 @@ MDSDaemon::MDSDaemon(std::string_view n, Messenger *m, MonClient *mc,
   messenger(m),
   monc(mc),
   ioctx(ioctx),
-  mgrc(m->cct, m, &mc->monmap),
   log_client(m->cct, messenger, &mc->monmap, LogClient::NO_FLAGS),
   starttime(mono_clock::now())
 {
@@ -677,7 +676,7 @@ int MDSDaemon::init()
   monc->set_messenger(messenger);
 
   monc->set_want_keys(CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD |
-                      CEPH_ENTITY_TYPE_MDS | CEPH_ENTITY_TYPE_MGR);
+                      CEPH_ENTITY_TYPE_MDS);
   int r = 0;
   r = monc->init();
   if (r < 0) {
@@ -898,14 +897,6 @@ void MDSDaemon::handle_mds_map(const cref_t<MMDSMap> &m)
     respawn();
   }
 
-  if (old_state == DS::STATE_NULL && new_state != DS::STATE_NULL) {
-    /* The MDS has been added to the FSMap, now we can init the MgrClient */
-    mgrc.init();
-    messenger->add_dispatcher_tail(&mgrc);
-    monc->sub_want("mgrmap", 0, 0);
-    monc->renew_subs(); /* MgrMap receipt drives connection to ceph-mgr */
-  }
-
   // mark down any failed peers
   for (const auto& [gid, info] : oldmap->get_mds_info()) {
     if (mdsmap->get_mds_info().count(gid) == 0) {
@@ -949,7 +940,7 @@ void MDSDaemon::handle_mds_map(const cref_t<MMDSMap> &m)
     // Did I previously not hold a rank?  Initialize!
     if (mds_rank == NULL) {
       mds_rank = new MDSRankDispatcher(whoami, mds_lock, clog,
-          timer, beacon, mdsmap, messenger, monc, &mgrc,
+          timer, beacon, mdsmap, messenger, monc,
           new LambdaContext([this](int r){respawn();}),
           new LambdaContext([this](int r){suicide();}),
 	  ioctx);
@@ -1013,9 +1004,6 @@ void MDSDaemon::suicide()
     beacon.send_and_wait(1);
   }
   beacon.shutdown();
-
-  if (mgrc.is_initialized())
-    mgrc.shutdown();
 
   mds_lock.lock();
 

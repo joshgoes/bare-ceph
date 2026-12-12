@@ -122,7 +122,6 @@ add_library(crimson-common STATIC
   ${PROJECT_SOURCE_DIR}/src/include/uuid.cc
   ${PROJECT_SOURCE_DIR}/src/librbd/Features.cc
   ${PROJECT_SOURCE_DIR}/src/librbd/io/IoOperations.cc
-  ${PROJECT_SOURCE_DIR}/src/mgr/ServiceMap.cc
   ${PROJECT_SOURCE_DIR}/src/mds/inode_backtrace.cc
   ${PROJECT_SOURCE_DIR}/src/mds/mdstypes.cc
   ${PROJECT_SOURCE_DIR}/src/mds/cephfs_features.cc
@@ -133,7 +132,6 @@ add_library(crimson-common STATIC
   ${PROJECT_SOURCE_DIR}/src/msg/msg_types.cc
   ${PROJECT_SOURCE_DIR}/src/msg/Message.cc
   ${PROJECT_SOURCE_DIR}/src/mon/PGMap.cc
-  ${PROJECT_SOURCE_DIR}/src/mon/MgrMap.cc
   ${PROJECT_SOURCE_DIR}/src/mon/MonCap.cc
   ${PROJECT_SOURCE_DIR}/src/mon/MonMap.cc
   ${PROJECT_SOURCE_DIR}/src/osd/osd_types.cc
@@ -187,8 +185,6 @@ set(crimson_auth_srcs
   ${PROJECT_SOURCE_DIR}/src/auth/cephx/CephxProtocol.cc
   ${PROJECT_SOURCE_DIR}/src/auth/cephx/CephxSessionHandler.cc
   ${PROJECT_SOURCE_DIR}/src/auth/none/AuthNoneAuthorizeHandler.cc)
-set(crimson_mgr_srcs
-  mgr/client.cc)
 set(crimson_mon_srcs
   mon/MonClient.cc
   ${PROJECT_SOURCE_DIR}/src/mon/MonSub.cc)
@@ -207,7 +203,6 @@ set(crimson_net_srcs
   net/chained_dispatchers.cc)
 add_library(crimson STATIC
   ${crimson_auth_srcs}
-  ${crimson_mgr_srcs}
   ${crimson_mon_srcs}
   ${crimson_net_srcs})
 target_compile_options(crimson PUBLIC

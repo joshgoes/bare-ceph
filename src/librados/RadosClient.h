@@ -31,7 +31,6 @@
 #include "include/rados/librados.h"
 #include "include/rados/librados.hpp"
 #include "mon/MonClient.h"
-#include "mgr/MgrClient.h"
 
 #include "IoCtxImpl.h"
 
@@ -64,7 +63,6 @@ private:
   } state{DISCONNECTED};
 
   MonClient monclient{cct, poolctx};
-  MgrClient mgrclient{cct, nullptr, &monclient.monmap};
   Messenger *messenger{nullptr};
 
   uint64_t instance_id{0};
@@ -95,8 +93,6 @@ private:
   std::string log_watch;
 
   bool service_daemon = false;
-  std::string daemon_name, service_name;
-  std::map<std::string,std::string> daemon_metadata;
   ceph::timespan rados_mon_op_timeout{};
 
   int wait_for_osdmap();

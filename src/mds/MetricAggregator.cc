@@ -5,11 +5,11 @@
 #include "MDSMap.h"
 #include "MDSRank.h"
 #include "MetricsHandler.h"
-#include "mgr/MgrClient.h"
 #include "msg/msg_types.h" // for entity_inst_t
 
 #include "common/ceph_context.h"
 #include "common/debug.h"
+#include "common/perf_counters.h"
 #include "common/perf_counters_key.h"
 
 #include "messages/MMDSMetrics.h"
@@ -62,11 +62,10 @@ enum {
   l_subvolume_metrics_last
 };
 
-MetricAggregator::MetricAggregator(CephContext *cct, MDSRank *mds, MgrClient *mgrc)
+MetricAggregator::MetricAggregator(CephContext *cct, MDSRank *mds)
   : Dispatcher(cct),
     m_cct(cct),
     mds(mds),
-    mgrc(mgrc),
     mds_pinger(mds) {
 }
 
@@ -101,14 +100,6 @@ int MetricAggregator::init() {
         sleep(timo);
         locker.lock();
       }
-    });
-
-  mgrc->set_perf_metric_query_cb(
-    [this](const ConfigPayload &config_payload) {
-      set_perf_queries(config_payload);
-    },
-    [this]() {
-      return get_perf_reports();
     });
 
   subv_window_sec = g_conf().get_val<std::chrono::seconds>("subv_metrics_window_interval").count();
@@ -231,33 +222,6 @@ void MetricAggregator::refresh_subvolume_metrics_for_rank(
         subvolume_perf_counters.erase(counter_it);
       }
 
-      // Remove PerfQuery entries
-      for (auto &[query, perf_key_map] : query_metrics_map) {
-        MDSPerfMetricKey key;
-        auto sub_key_func_cleanup = [this, &path](const MDSPerfMetricSubKeyDescriptor &desc,
-                                                  MDSPerfMetricSubKey *sub_key) {
-            if (desc.type == MDSPerfMetricSubKeyType::SUBVOLUME_PATH) {
-              std::smatch match;
-              if (std::regex_search(path, match, desc.regex) && match.size() > 1) {
-                for (size_t i = 1; i < match.size(); ++i) {
-                  sub_key->push_back(match[i].str());
-                }
-                return true;
-              }
-            } else if (desc.type == MDSPerfMetricSubKeyType::MDS_RANK) {
-              sub_key->push_back(std::to_string(mds->get_nodeid()));
-              return true;
-            }
-            return false;
-        };
-
-        if (query.get_key(sub_key_func_cleanup, &key)) {
-          if (perf_key_map.erase(key)) {
-            dout(15) << __func__ << ": Removed PerfQuery entry for subv_metric=" << path << dendl;
-          }
-        }
-      }
-
       it = subvolume_aggregated_metrics.erase(it);
       // removed stale, continue to the next one, no need to increment the iterator since erase returns the next one
       continue;
@@ -317,69 +281,6 @@ void MetricAggregator::refresh_subvolume_metrics_for_rank(
       counter->set(l_subvolume_metrics_avg_write_latency, aggr_metric.avg_write_latency);
       counter->set(l_subvolume_metrics_quota_bytes, aggr_metric.quota_bytes);
       counter->set(l_subvolume_metrics_used_bytes, aggr_metric.used_bytes);
-
-      // Update query_metrics_map
-      auto sub_key_func_subvolume = [this, &path](const MDSPerfMetricSubKeyDescriptor &desc,
-                                                  MDSPerfMetricSubKey *sub_key) {
-          if (desc.type == MDSPerfMetricSubKeyType::SUBVOLUME_PATH) {
-            std::smatch match;
-            if (std::regex_search(path, match, desc.regex) && match.size() > 1) {
-              for (size_t i = 1; i < match.size(); ++i) {
-                sub_key->push_back(match[i].str());
-              }
-              return true;
-            }
-          } else if (desc.type == MDSPerfMetricSubKeyType::MDS_RANK) {
-            sub_key->push_back(std::to_string(mds->get_nodeid()));
-            return true;
-          }
-          return false;
-      };
-
-      for (auto &[query, perf_key_map] : query_metrics_map) {
-        MDSPerfMetricKey key;
-        bool matched = query.get_key(sub_key_func_subvolume, &key);
-        if (!matched)
-          continue;
-
-        auto &perf_counters = perf_key_map[key];
-        if (perf_counters.empty()) {
-          perf_counters.resize(query.performance_counter_descriptors.size());
-        }
-
-        query.update_counters(
-                [&](const MDSPerformanceCounterDescriptor &desc, PerformanceCounter *counter) {
-                    switch (desc.type) {
-                      case MDSPerformanceCounterType::SUBV_READ_IOPS_METRIC:
-                        counter->first = aggr_metric.read_iops;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_WRITE_IOPS_METRIC:
-                        counter->first = aggr_metric.write_iops;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_READ_THROUGHPUT_METRIC:
-                        counter->first = aggr_metric.read_tpBs;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_WRITE_THROUGHPUT_METRIC:
-                        counter->first = aggr_metric.write_tBps;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_AVG_READ_LATENCY_METRIC:
-                        counter->first = aggr_metric.avg_read_latency;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_AVG_WRITE_LATENCY_METRIC:
-                        counter->first = aggr_metric.avg_write_latency;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_QUOTA_BYTES_METRIC:
-                        counter->first = aggr_metric.quota_bytes;
-                        break;
-                      case MDSPerformanceCounterType::SUBV_USED_BYTES_METRIC:
-                        counter->first = aggr_metric.used_bytes;
-                        break;
-                      default:
-                        break;
-                    }
-                },
-                &perf_counters);
-      }
 
       // non stale metric, continue to the next one
       ++it;
@@ -498,166 +399,6 @@ void MetricAggregator::refresh_metrics_for_rank(const entity_inst_t &client,
       perf_counter_ptr->set(l_mds_per_client_metrics_total_write_size, metrics.write_io_sizes_metric.total_size);
     }
   }
-
-  auto update_counter_func = [&metrics](const MDSPerformanceCounterDescriptor &d,
-                                        PerformanceCounter *c) {
-    ceph_assert(d.is_supported());
-
-    dout(20) << ": performance_counter_descriptor=" << d << dendl;
-
-    switch (d.type) {
-    case MDSPerformanceCounterType::CAP_HIT_METRIC:
-      c->first = metrics.cap_hit_metric.hits;
-      c->second = metrics.cap_hit_metric.misses;
-      break;
-    case MDSPerformanceCounterType::READ_LATENCY_METRIC:
-      if (metrics.read_latency_metric.updated) {
-        c->first = metrics.read_latency_metric.lat.tv.tv_sec;
-        c->second = metrics.read_latency_metric.lat.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::WRITE_LATENCY_METRIC:
-      if (metrics.write_latency_metric.updated) {
-        c->first = metrics.write_latency_metric.lat.tv.tv_sec;
-        c->second = metrics.write_latency_metric.lat.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::METADATA_LATENCY_METRIC:
-      if (metrics.metadata_latency_metric.updated) {
-        c->first = metrics.metadata_latency_metric.lat.tv.tv_sec;
-        c->second = metrics.metadata_latency_metric.lat.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::DENTRY_LEASE_METRIC:
-      if (metrics.dentry_lease_metric.updated) {
-        c->first = metrics.dentry_lease_metric.hits;
-        c->second = metrics.dentry_lease_metric.misses;
-      }
-      break;
-    case MDSPerformanceCounterType::OPENED_FILES_METRIC:
-      if (metrics.opened_files_metric.updated) {
-        c->first = metrics.opened_files_metric.opened_files;
-        c->second = metrics.opened_files_metric.total_inodes;
-      }
-      break;
-    case MDSPerformanceCounterType::PINNED_ICAPS_METRIC:
-      if (metrics.pinned_icaps_metric.updated) {
-        c->first = metrics.pinned_icaps_metric.pinned_icaps;
-        c->second = metrics.pinned_icaps_metric.total_inodes;
-      }
-      break;
-    case MDSPerformanceCounterType::OPENED_INODES_METRIC:
-      if (metrics.opened_inodes_metric.updated) {
-        c->first = metrics.opened_inodes_metric.opened_inodes;
-        c->second = metrics.opened_inodes_metric.total_inodes;
-      }
-      break;
-    case MDSPerformanceCounterType::READ_IO_SIZES_METRIC:
-      if (metrics.read_io_sizes_metric.updated) {
-        c->first = metrics.read_io_sizes_metric.total_ops;
-        c->second = metrics.read_io_sizes_metric.total_size;
-      }
-      break;
-    case MDSPerformanceCounterType::WRITE_IO_SIZES_METRIC:
-      if (metrics.write_io_sizes_metric.updated) {
-        c->first = metrics.write_io_sizes_metric.total_ops;
-        c->second = metrics.write_io_sizes_metric.total_size;
-      }
-      break;
-    case MDSPerformanceCounterType::AVG_READ_LATENCY_METRIC:
-      if (metrics.read_latency_metric.updated) {
-        c->first = metrics.read_latency_metric.mean.tv.tv_sec;
-        c->second = metrics.read_latency_metric.mean.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::STDEV_READ_LATENCY_METRIC:
-      if (metrics.read_latency_metric.updated) {
-        c->first = metrics.read_latency_metric.sq_sum;
-        c->second = metrics.read_latency_metric.count;
-      }
-      break;
-    case MDSPerformanceCounterType::AVG_WRITE_LATENCY_METRIC:
-      if (metrics.write_latency_metric.updated) {
-        c->first = metrics.write_latency_metric.mean.tv.tv_sec;
-        c->second = metrics.write_latency_metric.mean.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::STDEV_WRITE_LATENCY_METRIC:
-      if (metrics.write_latency_metric.updated) {
-        c->first = metrics.write_latency_metric.sq_sum;
-        c->second = metrics.write_latency_metric.count;
-      }
-      break;
-    case MDSPerformanceCounterType::AVG_METADATA_LATENCY_METRIC:
-      if (metrics.metadata_latency_metric.updated) {
-        c->first = metrics.metadata_latency_metric.mean.tv.tv_sec;
-        c->second = metrics.metadata_latency_metric.mean.tv.tv_nsec;
-      }
-      break;
-    case MDSPerformanceCounterType::STDEV_METADATA_LATENCY_METRIC:
-      if (metrics.metadata_latency_metric.updated) {
-        c->first = metrics.metadata_latency_metric.sq_sum;
-        c->second = metrics.metadata_latency_metric.count;
-      }
-      break;
-    // subvolume metrics are handled in refresh_subvolume_metrics_for_rank()
-    case MDSPerformanceCounterType::SUBV_AVG_READ_LATENCY_METRIC:
-    case MDSPerformanceCounterType::SUBV_AVG_WRITE_LATENCY_METRIC:
-    case MDSPerformanceCounterType::SUBV_READ_IOPS_METRIC:
-    case MDSPerformanceCounterType::SUBV_WRITE_IOPS_METRIC:
-    case MDSPerformanceCounterType::SUBV_READ_THROUGHPUT_METRIC:
-    case MDSPerformanceCounterType::SUBV_WRITE_THROUGHPUT_METRIC:
-    case MDSPerformanceCounterType::SUBV_QUOTA_BYTES_METRIC:
-    case MDSPerformanceCounterType::SUBV_USED_BYTES_METRIC:
-      break;
-    default:
-      ceph_abort_msg("unknown counter type");
-    }
-  };
-
-  auto sub_key_func = [client, rank](const MDSPerfMetricSubKeyDescriptor &d,
-                                     MDSPerfMetricSubKey *sub_key) {
-    ceph_assert(d.is_supported());
-
-    dout(20) << ": sub_key_descriptor=" << d << dendl;
-
-    std::string match_string;
-    switch (d.type) {
-    case MDSPerfMetricSubKeyType::MDS_RANK:
-      match_string = stringify(rank);
-      break;
-    case MDSPerfMetricSubKeyType::CLIENT_ID:
-      match_string = stringify(client);
-      break;
-    // subvolumes metrics are handled in refresh_subvolume_metrics_for_rank()
-    case MDSPerfMetricSubKeyType::SUBVOLUME_PATH:
-      return false;
-      break;
-    default:
-      ceph_abort_msg("unknown counter type");
-    }
-
-    dout(20) << ": match_string=" << match_string << dendl;
-
-    std::smatch match;
-    if (!std::regex_search(match_string, match, d.regex)) {
-      return false;
-    }
-    if (match.size() <= 1) {
-      return false;
-    }
-    for (size_t i = 1; i < match.size(); ++i) {
-      sub_key->push_back(match[i].str());
-    }
-    return true;
-  };
-
-  for (auto& [query, perf_key_map] : query_metrics_map) {
-    MDSPerfMetricKey key;
-    if (query.get_key(sub_key_func, &key)) {
-      query.update_counters(update_counter_func, &perf_key_map[key]);
-    }
-  }
 }
 
 void MetricAggregator::remove_metrics_for_rank(const entity_inst_t &client,
@@ -691,50 +432,6 @@ void MetricAggregator::remove_metrics_for_rank(const entity_inst_t &client,
   }
   if (m_perf_counters) {
     m_perf_counters->dec(l_mds_client_metrics_num_clients);
-  }
-
-  auto sub_key_func = [client, rank](const MDSPerfMetricSubKeyDescriptor &d,
-                                     MDSPerfMetricSubKey *sub_key) {
-    ceph_assert(d.is_supported());
-    dout(20) << ": sub_key_descriptor=" << d << dendl;
-
-    std::string match_string;
-    switch (d.type) {
-    case MDSPerfMetricSubKeyType::MDS_RANK:
-      match_string = stringify(rank);
-      break;
-    case MDSPerfMetricSubKeyType::CLIENT_ID:
-      match_string = stringify(client);
-      break;
-        // subvolume metrics are handled in refresh_subvolume_metrics_for_rank()
-    case MDSPerfMetricSubKeyType::SUBVOLUME_PATH:
-        break;
-    default:
-      ceph_abort_msg("unknown counter type");
-    }
-
-    dout(20) << ": match_string=" << match_string << dendl;
-
-    std::smatch match;
-    if (!std::regex_search(match_string, match, d.regex)) {
-      return false;
-    }
-    if (match.size() <= 1) {
-      return false;
-    }
-    for (size_t i = 1; i < match.size(); ++i) {
-      sub_key->push_back(match[i].str());
-    }
-    return true;
-  };
-
-  for (auto& [query, perf_key_map] : query_metrics_map) {
-    MDSPerfMetricKey key;
-    if (query.get_key(sub_key_func, &key)) {
-      if (perf_key_map.erase(key)) {
-        dout(10) << ": removed metric for key=" << key << dendl;
-      }
-    }
   }
 }
 
@@ -860,55 +557,4 @@ void MetricAggregator::notify_mdsmap(const MDSMap &mdsmap) {
   }
 
   dout(10) << ": active set=["  << active_rank_addrs << "]" << dendl;
-}
-
-void MetricAggregator::set_perf_queries(const ConfigPayload &config_payload) {
-  const MDSConfigPayload &mds_config_payload = std::get<MDSConfigPayload>(config_payload);
-  const std::map<MDSPerfMetricQuery, MDSPerfMetricLimits> &queries = mds_config_payload.config;
-
-  dout(10) << ": setting " << queries.size() << " perf_queries" << dendl;
-
-  std::scoped_lock locker(lock);
-  std::map<MDSPerfMetricQuery, std::map<MDSPerfMetricKey, PerformanceCounters>> new_data;
-  for (auto &p : queries) {
-    dout(10) << ": perf_query " << p << dendl;
-    std::swap(new_data[p.first], query_metrics_map[p.first]);
-  }
-  std::swap(query_metrics_map, new_data);
-}
-
-MetricPayload MetricAggregator::get_perf_reports() {
-  MDSMetricPayload payload;
-  MDSPerfMetricReport &metric_report = payload.metric_report;
-  std::map<MDSPerfMetricQuery, MDSPerfMetrics> &reports = metric_report.reports;
-
-  std::scoped_lock locker(lock);
-
-  for (auto& [query, counters] : query_metrics_map) {
-    auto &report = reports[query];
-
-    query.get_performance_counter_descriptors(&report.performance_counter_descriptors);
-
-    auto &descriptors = report.performance_counter_descriptors;
-
-    dout(20) << ": descriptors=" << descriptors << dendl;
-
-    for (auto &p : counters) {
-      dout(20) << ": packing perf_metric_key=" << p.first << ", perf_counter="
-               << p.second << dendl;
-      auto &bl = report.group_packed_performance_counters[p.first];
-      query.pack_counters(p.second, &bl);
-    }
-  }
-
-  // stash a copy of dealyed and failed ranks. mgr culls out metrics
-  // for failed ranks and tags metrics for delayed ranks as "stale".
-  for (auto &p : active_rank_addrs) {
-    auto rank = p.first;
-    if (mds_pinger.is_rank_lagging(rank)) {
-      metric_report.rank_metrics_delayed.insert(rank);
-    }
-  }
-
-  return payload;
 }

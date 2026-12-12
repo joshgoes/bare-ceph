@@ -18,7 +18,6 @@
 #include "crimson/common/gated.h"
 #include "crimson/admin/admin_socket.h"
 #include "crimson/common/simple_lru.h"
-#include "crimson/mgr/client.h"
 #include "crimson/net/Dispatcher.h"
 #include "crimson/osd/osdmap_service.h"
 #include "crimson/osd/pg_shard_manager.h"
@@ -63,16 +62,16 @@ class PG;
 
 class OSD final : public crimson::net::Dispatcher,
 		  private crimson::common::AuthHandler,
-		  private crimson::mgr::WithStats,
 		  public md_config_obs_t {
   const int whoami;
   const uint32_t nonce;
   std::optional<bool> is_rotational;
   seastar::abort_source& abort_source;
   seastar::timer<seastar::lowres_clock> beacon_timer;
+  seastar::timer<seastar::lowres_clock> pg_stats_timer;
   // talk with osd
   crimson::net::MessengerRef cluster_msgr;
-  // talk with client/mon/mgr
+  // talk with client/mon
   crimson::net::MessengerRef public_msgr;
 
   // HB Messengers
@@ -80,7 +79,6 @@ class OSD final : public crimson::net::Dispatcher,
   crimson::net::MessengerRef hb_back_msgr;
 
   std::unique_ptr<crimson::mon::Client> monc;
-  std::unique_ptr<crimson::mgr::Client> mgrc;
 
   // TODO: use a wrapper for ObjectStore
   crimson::os::FuturizedStore& store;
@@ -98,12 +96,13 @@ class OSD final : public crimson::net::Dispatcher,
 
   // Dispatcher methods
   std::optional<seastar::future<>> ms_dispatch(crimson::net::ConnectionRef, MessageRef) final;
+  void ms_handle_connect(crimson::net::ConnectionRef conn, seastar::shard_id prv_shard) final;
   void ms_handle_reset(crimson::net::ConnectionRef conn, bool is_replace) final;
   void ms_handle_remote_reset(crimson::net::ConnectionRef conn) final;
 
   std::optional<seastar::future<>> do_ms_dispatch(crimson::net::ConnectionRef, MessageRef);
 
-  // mgr::WithStats methods
+  // pg stats reporting
   // pg statistics including osd ones
   epoch_t min_last_epoch_clean = 0;
   // which pgs were scanned for min_lec
@@ -167,7 +166,7 @@ class OSD final : public crimson::net::Dispatcher,
   seastar::future<> send_full_update();
 
   void check_debug_levels();
-  seastar::future<MessageURef> get_stats() final;
+  seastar::future<MessageURef> get_stats();
 
   // AuthHandler methods
   void handle_authentication(const EntityName& name,
@@ -314,10 +313,7 @@ private:
     crimson::net::ConnectionRef conn,
     MessageRefT&& m);
 
-  std::vector<DaemonHealthMetric> get_health_metrics();
-
-  seastar::future<> set_perf_queries(const ConfigPayload &config_payload);
-  seastar::future<MetricPayload> get_perf_reports();
+  void check_slow_ops();
 private:
   crimson::common::gate_per_shard gate;
 

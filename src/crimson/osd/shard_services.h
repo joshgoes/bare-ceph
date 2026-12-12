@@ -32,12 +32,7 @@
 #include "common/AsyncReserver.h"
 #include "crimson/net/Connection.h"
 #include "crimson/net/Messenger.h"
-#include "mgr/OSDPerfMetricTypes.h"
 #include "osd/ECExtentCache.h"
-
-namespace crimson::mgr {
-  class Client;
-}
 
 namespace crimson::mon {
   class Client;
@@ -208,8 +203,6 @@ class PerShardState {
   }
 
   OSDSuperblock per_shard_superblock;
-  std::list<OSDPerfMetricQuery> m_perf_queries;
-  std::map<OSDPerfMetricQuery, OSDPerfMetricLimits> m_perf_limits;
 
   // This is an extent cache for the erasure coding. Specifically, this acts as
   // a least-recently-used cache invalidator, allowing for cache shards to last
@@ -250,8 +243,7 @@ public:
     int whoami,
     crimson::net::Messenger &cluster_msgr,
     crimson::net::Messenger &public_msgr,
-    crimson::mon::Client &monc,
-    crimson::mgr::Client &mgrc);
+    crimson::mon::Client &monc);
 
 private:
   const int whoami;
@@ -277,8 +269,6 @@ private:
 
   crimson::mon::Client &monc;
   seastar::future<> osdmap_subscribe(version_t epoch, bool force_request);
-
-  crimson::mgr::Client &mgrc;
 
   osd_stat_t osd_stat;
   uint32_t osd_stat_seq = 0;

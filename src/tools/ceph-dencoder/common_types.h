@@ -358,13 +358,6 @@ MESSAGE(MMDSLoadTargets)
 #include "messages/MMDSMap.h"
 MESSAGE(MMDSMap) 
 
-#include "messages/MMgrBeacon.h"
-MESSAGE(MMgrBeacon)
-
-#include "messages/MMgrReport.h"
-MESSAGE(MMgrReport)
-TYPE(PerfCounterType)
-
 #include "messages/MMDSResolve.h"
 MESSAGE(MMDSResolve)
 
@@ -379,21 +372,6 @@ MESSAGE(MMDSSnapUpdate)
 
 #include "messages/MMDSTableRequest.h"
 MESSAGE(MMDSTableRequest)
-
-#include "messages/MMgrClose.h"
-MESSAGE(MMgrClose)
-
-#include "messages/MMgrConfigure.h"
-MESSAGE(MMgrConfigure)
-
-#include "messages/MMgrDigest.h"
-MESSAGE(MMgrDigest)
-
-#include "messages/MMgrMap.h"
-MESSAGE(MMgrMap)
-
-#include "messages/MMgrOpen.h"
-MESSAGE(MMgrOpen)
 
 #include "messages/MMonCommand.h"
 MESSAGE(MMonCommand)
@@ -530,9 +508,6 @@ MESSAGE(MRemoveSnaps)
 #include "messages/MRoute.h"
 MESSAGE(MRoute)
 
-#include "messages/MServiceMap.h"
-MESSAGE(MServiceMap)
-
 #include "messages/MStatfs.h"
 MESSAGE(MStatfs)
 
@@ -547,9 +522,6 @@ MESSAGE(MTimeCheck2)
 
 #include "messages/MWatchNotify.h"
 MESSAGE(MWatchNotify)
-
-#include "messages/MMgrUpdate.h" 
-MESSAGE(MMgrUpdate)
 
 #include "messages/MOSDECSubOpRead.h"
 MESSAGE(MOSDECSubOpRead)

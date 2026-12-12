@@ -151,12 +151,6 @@ TYPE(MonCommand)
 #include "mon/MonCap.h"
 TYPE(MonCap)
 
-#include "mon/MgrMap.h"
-TYPE_FEATUREFUL(MgrMap)
-TYPE(MgrMap::ModuleOption)
-TYPE(MgrMap::ModuleInfo)
-TYPE(MgrMap::StandbyInfo)
-
 #include "mon/mon_types.h"
 TYPE(MonitorDBStoreStats)
 TYPE(ScrubResult)
@@ -169,23 +163,6 @@ TYPE(PoolAvailability)
 #include "mon/CreatingPGs.h"
 TYPE_FEATUREFUL(creating_pgs_t)
 TYPE_FEATUREFUL(creating_pgs_t::pg_create_info)
-
-#include "mgr/ServiceMap.h"
-TYPE_FEATUREFUL(ServiceMap)
-TYPE_FEATUREFUL(ServiceMap::Service)
-TYPE_FEATUREFUL(ServiceMap::Daemon)
-
-#include "mgr/DaemonHealthMetric.h"
-TYPE(DaemonHealthMetric)
-
-#include "mgr/MetricTypes.h"
-TYPE(OSDMetricPayload)
-
-#include "mgr/OSDPerfMetricTypes.h"
-TYPE(OSDPerfMetricQuery)
-TYPE(OSDPerfMetricSubKeyDescriptor)
-TYPE(PerformanceCounterDescriptor)
-TYPE(OSDPerfMetricReport)
 
 #include "mon/ConnectionTracker.h"
 TYPE(ConnectionReport);

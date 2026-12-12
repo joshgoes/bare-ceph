@@ -19,7 +19,6 @@
 #include "osd/PeeringState.h"
 #include "crimson/common/config_proxy.h"
 #include "crimson/common/log.h"
-#include "crimson/mgr/client.h"
 #include "crimson/mon/MonClient.h"
 #include "crimson/net/Messenger.h"
 #include "crimson/net/Connection.h"
@@ -362,13 +361,11 @@ OSDSingletonState::OSDSingletonState(
   int whoami,
   crimson::net::Messenger &cluster_msgr,
   crimson::net::Messenger &public_msgr,
-  crimson::mon::Client &monc,
-  crimson::mgr::Client &mgrc)
+  crimson::mon::Client &monc)
   : whoami(whoami),
     cluster_msgr(cluster_msgr),
     public_msgr(public_msgr),
     monc(monc),
-    mgrc(mgrc),
     local_reserver(
       &cct,
       &finisher,

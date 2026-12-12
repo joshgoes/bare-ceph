@@ -111,29 +111,16 @@ OSD::OSD(int id, uint32_t nonce,
     abort_source{abort_source},
     // do this in background
     beacon_timer{[this] { (void)send_beacon(); }},
+    pg_stats_timer{[this] {
+      gate.dispatch_in_background(__func__, *this, [this] {
+        return send_pg_stats().discard_result();
+      });
+    }},
     cluster_msgr{cluster_msgr},
     public_msgr{public_msgr},
     hb_front_msgr{hb_front_msgr},
     hb_back_msgr{hb_back_msgr},
     monc{new crimson::mon::Client{*public_msgr, *this}},
-    mgrc{new crimson::mgr::Client{
-      *public_msgr,
-      *this,
-      // one lambda to perf-query them all
-      [this](const ConfigPayload &config_payload) {
-	return set_perf_queries(config_payload);
-      },
-      // one lambda to help _send_report() report them all
-      [this] {
-	return get_perf_reports();
-      },
-      // one lambda to log-warn if pg stats report is stuck
-      [this](uint32_t skips) {
-	clog->warn() << fmt::format(
-	  "pg stats report stuck for ~{}s, store may be overloaded",
-	  skips * 5);
-      }
-    }},
     store{store},
     pg_shard_manager{osd_singleton_state,
                      shard_services,
@@ -144,7 +131,7 @@ OSD::OSD(int id, uint32_t nonce,
       ).then([this] {
 	update_stats();
 	check_debug_levels();
-        mgrc->update_daemon_health(get_health_metrics());
+        check_slow_ops();
 	if (++trim_queue_length_countdown >= TRIM_QLENGTHS_UPDATE_PERIOD) {
 	  trim_queue_length_countdown = 0;
 	  std::ignore = pg_shard_manager.calc_snap_trim_queue_total(
@@ -236,70 +223,6 @@ seastar::future<> OSD::open_meta_coll()
     pg_shard_manager.init_meta_coll(ch, store.get_backend_store(META_STORE_INDEX));
     return seastar::now();
   });
-}
-
-seastar::future<> OSD::set_perf_queries(const ConfigPayload &config_payload) {
-  LOG_PREFIX(OSD::set_perf_queries);
-  const OSDConfigPayload &osd_config_payload =
-    std::get<OSDConfigPayload>(config_payload);
-  const std::map<OSDPerfMetricQuery, OSDPerfMetricLimits> &queries =
-    osd_config_payload.config;
-  DEBUG("setting {} queries", queries.size());
-
-  std::list<OSDPerfMetricQuery> supported_queries;
-  for (auto &it : queries) {
-    auto &query = it.first;
-    if (!query.key_descriptor.empty()) {
-      supported_queries.push_back(query);
-    }
-  }
-  if (supported_queries.size() < queries.size()) {
-    DEBUG("{} unsupported queries", queries.size() - supported_queries.size());
-  }
-
-  return shard_services.invoke_on_all(
-    [supported_queries, queries](auto &local_service) {
-    auto &pgs = local_service.local_state.pg_map.get_pgs();
-    local_service.local_state.m_perf_queries = supported_queries;
-    local_service.local_state.m_perf_limits = queries;
-    for (auto &[id, pg] : pgs) {
-      pg->set_dynamic_perf_stats_queries(supported_queries);
-    }
-  });
-}
-
-seastar::future<MetricPayload> OSD::get_perf_reports() {
-  LOG_PREFIX(OSD::get_perf_reports);
-  OSDMetricPayload payload;
-  std::map<OSDPerfMetricQuery, OSDPerfMetricReport> &reports = payload.report;
-
-  auto dps = co_await shard_services.map_reduce0(
-    [FNAME](auto &local_service) {
-      auto &pgs = local_service.local_state.pg_map.get_pgs();
-      auto &m_perf_queries = local_service.local_state.m_perf_queries;
-      DynamicPerfStats dps;
-      for (auto &[id, pg] : pgs) {
-	// m_perf_queries can be modified only in set_perf_queries by mgr client
-	// request, and it is protected by by mgr client's lock, which is held
-	// when set_perf_queries/get_perf_reports are called, so we may not hold
-	// m_perf_queries_lock here.
-	DynamicPerfStats pg_dps(m_perf_queries);
-	pg->get_dynamic_perf_stats(&pg_dps);
-	dps.merge(pg_dps);
-	DEBUG("reporting for pg {}", pg->get_pgid());
-      }
-      return dps;
-    },
-    DynamicPerfStats(shard_services.local().local_state.m_perf_queries),
-    [](auto left, auto right) {
-      left.merge(right);
-      return left;
-    });
-
-  dps.add_to_reports(shard_services.local().local_state.m_perf_limits, &reports);
-  DEBUG("reports for {} queries", reports.size());
-
-  co_return payload;
 }
 
 seastar::future<OSDMeta> OSD::open_or_create_meta_coll(FuturizedStore &store)
@@ -574,7 +497,7 @@ seastar::future<> OSD::start()
   co_await pg_to_shard_mappings.start(0, seastar::this_smp_shard_count(), store_shards_num);
   co_await osd_singleton_state.start_single(
         whoami, std::ref(*cluster_msgr), std::ref(*public_msgr),
-        std::ref(*monc), std::ref(*mgrc));
+        std::ref(*monc));
   co_await osd_states.start();
   co_await shard_services.start(
         std::ref(osd_singleton_state),
@@ -640,8 +563,6 @@ seastar::future<> OSD::start()
   public_msgr->set_default_policy(SocketPolicy::stateless_server(0));
   public_msgr->set_policy(entity_name_t::TYPE_MON,
                           SocketPolicy::lossy_client(osd_required));
-  public_msgr->set_policy(entity_name_t::TYPE_MGR,
-                          SocketPolicy::lossy_client(osd_required));
   public_msgr->set_policy(entity_name_t::TYPE_OSD,
                           SocketPolicy::stateless_server(0));
 
@@ -653,7 +574,7 @@ seastar::future<> OSD::start()
   cluster_msgr->set_policy(entity_name_t::TYPE_CLIENT,
                            SocketPolicy::stateless_server(0));
 
-  crimson::net::dispatchers_t dispatchers{this, monc.get(), mgrc.get()};
+  crimson::net::dispatchers_t dispatchers{this, monc.get()};
   co_await seastar::when_all_succeed(
     cluster_msgr->bind(pick_addresses(CEPH_PICK_ADDRESS_CLUSTER))
     .safe_then([this, dispatchers]() mutable {
@@ -670,10 +591,9 @@ seastar::future<> OSD::start()
         ERROR("public messenger bind(): {}", e);
       }))
   ).then_unpack([this, FNAME] {
-    DEBUG("starting mon and mgr clients");
-    return seastar::when_all_succeed(monc->start(),
-                                     mgrc->start());
-  }).then_unpack([this, FNAME] {    
+    DEBUG("starting mon client");
+    return monc->start();
+  }).then([this, FNAME] {
     DEBUG("adding to crush");
     return _add_me_to_crush();
   });
@@ -686,7 +606,6 @@ seastar::future<> OSD::start()
     local_service.local_state.initialize_scheduler(local_service.get_cct(), *is_rotational);
   });
   monc->sub_want("osd_pg_creates", last_pg_create_epoch, 0);
-  monc->sub_want("mgrmap", 0, 0);
   monc->sub_want("osdmap", 0, 0);
   co_await monc->renew_subs();
 
@@ -961,6 +880,7 @@ seastar::future<> OSD::stop()
   LOG_PREFIX(OSD::stop);
   INFO();
   beacon_timer.cancel();
+  pg_stats_timer.cancel();
   tick_timer.cancel();
   // see also OSD::shutdown()
   co_await prepare_to_stop();
@@ -981,7 +901,6 @@ seastar::future<> OSD::stop()
     co_await store.stop();
     co_await pg_shard_manager.stop_pgs();
     co_await monc->stop();
-    co_await mgrc->stop();
     co_await shard_services.invoke_on_all([](auto &local_service) {
       return local_service.shutdown_cluster_lane();
     });
@@ -1151,8 +1070,22 @@ OSD::do_ms_dispatch(
   case MSG_OSD_PG_PUSH_REPLY:
     return handle_ec_messages(conn, m);
 #endif
+  case MSG_PGSTATSACK:
+    return seastar::now();
   default:
     return std::nullopt;
+  }
+}
+
+void OSD::ms_handle_connect(crimson::net::ConnectionRef conn,
+                            seastar::shard_id prv_shard)
+{
+  if (conn->peer_is_mon() && pg_shard_manager.is_active()) {
+    gate.dispatch_in_background(__func__, *this, [this] {
+      return seastar::smp::submit_to(PRIMARY_CORE, [this] {
+        return send_pg_stats().discard_result();
+      });
+    });
   }
 }
 
@@ -1215,6 +1148,7 @@ std::vector<std::string> OSD::get_tracked_keys() const noexcept
 {
   return {
     "osd_beacon_report_interval"s,
+    "osd_mon_report_interval"s,
     "osd_scrub_min_interval"s,
     "osd_scrub_max_interval"s,
     "osd_scrub_interval_randomize_ratio"s,
@@ -1236,6 +1170,10 @@ void OSD::handle_conf_change(
   if (changed.contains("osd_beacon_report_interval")) {
     beacon_timer.rearm_periodic(
       std::chrono::seconds(conf->osd_beacon_report_interval));
+  }
+  if (changed.contains("osd_mon_report_interval")) {
+    pg_stats_timer.rearm_periodic(
+      std::chrono::seconds(conf->osd_mon_report_interval));
   }
 
   // Check if any scrub-related config changed
@@ -1450,10 +1388,10 @@ seastar::future<MessageURef> OSD::get_stats()
 
 seastar::future<uint64_t> OSD::send_pg_stats()
 {
-  const auto osd_stat = co_await get_shard_services().get_osd_stat();
-  // mgr client sends the report message in background
-  mgrc->report();
-  co_return osd_stat.seq;
+  auto m = co_await get_stats();
+  const uint64_t seq = static_cast<MPGStats*>(m.get())->osd_stat.seq;
+  co_await monc->send_message(std::move(m));
+  co_return seq;
 }
 
 seastar::future<epoch_t> OSD::wait_for_latest_osdmap()
@@ -1627,6 +1565,8 @@ seastar::future<> OSD::committed_osd_maps(
       co_await pg_shard_manager.set_active();
       beacon_timer.arm_periodic(
         std::chrono::seconds(local_conf()->osd_beacon_report_interval));
+      pg_stats_timer.arm_periodic(
+        std::chrono::seconds(local_conf()->osd_mon_report_interval));
       // timer continuation rearms when complete
       tick_timer.arm(std::chrono::seconds(TICK_INTERVAL));
     }
@@ -1805,13 +1745,11 @@ seastar::future<> OSD::handle_recovery_subreq(
     conn, std::move(m));
 }
 
-vector<DaemonHealthMetric> OSD::get_health_metrics()
+void OSD::check_slow_ops()
 {
-  LOG_PREFIX(OSD::get_health_metrics);
-  vector<DaemonHealthMetric> metrics;
+  LOG_PREFIX(OSD::check_slow_ops);
 
   const utime_t now = ceph_clock_now();
-  utime_t oldest_secs = now;
   utime_t too_old = now;
   too_old -= local_conf()->osd_op_complaint_time;
   int slow = 0;
@@ -1866,18 +1804,7 @@ vector<DaemonHealthMetric> OSD::get_health_metrics()
       WARN("{}", ss.str());
       clog->warn() << ss.str();
     }
-    oldest_secs = now - oldest_op->get_started();
-    metrics.emplace_back(daemon_metric::SLOW_OPS, slow, oldest_secs);
   }
-
-  {
-    auto threshold = local_conf().get_val<int64_t>("high_debug_level_threshold");
-    auto [count, max_level] = DebugLevelGuard::count_elevated(
-      local_conf()->subsys, threshold);
-    metrics.emplace_back(daemon_metric::HIGH_DEBUG_LEVEL, count, max_level);
-  }
-
-  return metrics;
 }
 
 bool OSD::should_restart() const
@@ -1920,6 +1847,7 @@ OSD::handle_some_ec_messages(crimson::net::ConnectionRef conn, MessageRefT&& m)
 seastar::future<> OSD::restart()
 {
   beacon_timer.cancel();
+  pg_stats_timer.cancel();
   tick_timer.cancel();
   stats_timer.cancel();
   co_await pg_shard_manager.set_up_epoch(0);

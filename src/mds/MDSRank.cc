@@ -42,8 +42,6 @@
 #include "messages/MMDSMetrics.h"
 #include "msg/Messenger.h"
 
-#include "mgr/MgrClient.h"
-
 #include "Beacon.h"
 #include "MDCache.h"
 #include "MDLog.h"
@@ -475,7 +473,6 @@ MDSRank::MDSRank(
     std::unique_ptr<MDSMap>& mdsmap_,
     Messenger *msgr,
     MonClient *monc_,
-    MgrClient *mgrc,
     Context *respawn_hook_,
     Context *suicide_hook_,
     boost::asio::io_context& ioc) :
@@ -497,7 +494,7 @@ MDSRank::MDSRank(
     ),
     metrics_handler(cct, this),
     beacon(beacon_),
-    messenger(msgr), monc(monc_), mgrc(mgrc),
+    messenger(msgr), monc(monc_),
     respawn_hook(respawn_hook_),
     suicide_hook(suicide_hook_),
     inject_journal_corrupt_dentry_first(g_conf().get_val<double>("mds_inject_journal_corrupt_dentry_first")),
@@ -546,8 +543,6 @@ MDSRank::MDSRank(
                                                     cct->_conf->mds_op_history_slow_op_threshold);
 
   phase_tracker.set_enabled(cct->_conf.get_val<bool>("mds_enable_phase_tracker"));
-
-  schedule_update_timer_task();
 }
 
 MDSRank::~MDSRank()
@@ -2170,7 +2165,7 @@ void MDSRank::active_start()
   if (is_rank0()) {
     dout(10) << __func__ << ": initializing metric aggregator" << dendl;
     ceph_assert(metric_aggregator == nullptr);
-    metric_aggregator = std::make_unique<MetricAggregator>(cct, this, mgrc);
+    metric_aggregator = std::make_unique<MetricAggregator>(cct, this);
     metric_aggregator->init();
     messenger->add_dispatcher_tail(metric_aggregator.get());
   }
@@ -4123,12 +4118,11 @@ MDSRankDispatcher::MDSRankDispatcher(
     std::unique_ptr<MDSMap> &mdsmap_,
     Messenger *msgr,
     MonClient *monc_,
-    MgrClient *mgrc,
     Context *respawn_hook_,
     Context *suicide_hook_,
     boost::asio::io_context& ioc)
   : MDSRank(whoami_, mds_lock_, clog_, timer_, beacon_, mdsmap_,
-            msgr, monc_, mgrc, respawn_hook_, suicide_hook_, ioc)
+            msgr, monc_, respawn_hook_, suicide_hook_, ioc)
 {
     g_conf().add_observer(this);
 }
@@ -4357,46 +4351,6 @@ void MDSRankDispatcher::handle_conf_change(const ConfigProxy& conf, const std::s
     scrubstack->handle_conf_change(changed);
     mds_dmclock_scheduler->handle_conf_change(changed);
   }));
-}
-
-void MDSRank::get_task_status(std::map<std::string, std::string> *status) {
-  dout(20) << __func__ << dendl;
-
-  // scrub summary for now..
-  std::string_view scrub_summary = scrubstack->scrub_summary();
-  if (!ScrubStack::is_idle(scrub_summary)) {
-    send_status = true;
-    status->emplace(SCRUB_STATUS_KEY, scrub_summary);
-  }
-}
-
-void MDSRank::schedule_update_timer_task() {
-  dout(20) << __func__ << dendl;
-
-  timer.add_event_after(g_conf().get_val<double>("mds_task_status_update_interval"),
-                        new LambdaContext([this](int) {
-                            send_task_status();
-                          }));
-}
-
-void MDSRank::send_task_status() {
-  std::map<std::string, std::string> status;
-  get_task_status(&status);
-
-  if (send_status) {
-    if (status.empty()) {
-      send_status = false;
-    }
-
-    dout(20) << __func__ << ": updating " << status.size() << " status keys" << dendl;
-    int r = mgrc->service_daemon_update_task_status(std::move(status));
-    if (r < 0) {
-      derr << ": failed to update service daemon status: " << cpp_strerror(r) << dendl;
-    }
-
-  }
-
-  schedule_update_timer_task();
 }
 
 void MDSRank::schedule_inmemory_logger() {

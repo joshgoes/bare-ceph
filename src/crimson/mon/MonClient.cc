@@ -440,8 +440,7 @@ Client::Client(crimson::net::Messenger& messenger,
                crimson::common::AuthHandler& auth_handler)
   // currently, crimson is OSD-only
   : want_keys{CEPH_ENTITY_TYPE_MON |
-              CEPH_ENTITY_TYPE_OSD |
-              CEPH_ENTITY_TYPE_MGR},
+              CEPH_ENTITY_TYPE_OSD},
     timer{[this] { tick(); }},
     msgr{messenger},
     log_client{nullptr},

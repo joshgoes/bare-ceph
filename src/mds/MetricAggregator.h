@@ -4,7 +4,11 @@
 #ifndef CEPH_MDS_METRIC_AGGREGATOR_H
 #define CEPH_MDS_METRIC_AGGREGATOR_H
 
+#include <chrono>
+#include <deque>
+#include <limits>
 #include <map>
+#include <shared_mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -14,8 +18,6 @@
 #include "common/ceph_mutex.h"
 #include "include/common_fwd.h"
 
-#include "mgr/Types.h" // for PerformanceCounters
-#include "mgr/MetricTypes.h" // for MetricPayload
 #include "mds/MDSPerfMetricTypes.h"
 
 #include "MDSPinger.h"
@@ -26,13 +28,102 @@ class MDSMap;
 class MDSRank;
 class MMDSMetrics;
 struct Metrics;
-class MgrClient;
-struct MDSPerfMetricQuery;
 namespace TOPNSPC::common { class PerfCounters; }
+
+// all latencies are converted to millisec during the aggregation
+struct AggregatedSubvolumeMetric {
+  std::string subvolume_path;
+
+  uint64_t read_iops = 0;
+  uint64_t write_iops = 0;
+  uint64_t read_tpBs = 0;
+  uint64_t write_tBps = 0;
+  uint64_t quota_bytes = 0;
+  uint64_t used_bytes = 0;
+
+  uint64_t min_read_latency = std::numeric_limits<uint64_t>::max();
+  uint64_t max_read_latency = 0;
+  uint64_t avg_read_latency = 0;
+
+  uint64_t min_write_latency = std::numeric_limits<uint64_t>::max();
+  uint64_t max_write_latency = 0;
+  uint64_t avg_write_latency = 0;
+
+  uint64_t time_window_last_end_sec = 0;
+  uint64_t time_window_last_dur_sec = 0;
+};
+
+template <typename T>
+class SlidingWindowTracker {
+public:
+  using TimePoint = std::chrono::steady_clock::time_point;
+  using Duration = std::chrono::steady_clock::duration;
+
+  struct DataPoint {
+    TimePoint timestamp;
+    T value;
+  };
+
+  explicit SlidingWindowTracker(uint64_t window_duration_seconds)
+    : window_duration(std::chrono::seconds(window_duration_seconds))
+  {}
+
+  void add_value(const T& value, TimePoint timestamp = std::chrono::steady_clock::now()) {
+    std::unique_lock lock(data_lock);
+    data_points.push_back({timestamp, value});
+  }
+
+  void update() {
+    std::unique_lock lock(data_lock);
+    prune_old_data(std::chrono::steady_clock::now());
+  }
+
+  template <typename Fn>
+  void for_each_value(Fn&& fn) const {
+    std::shared_lock lock(data_lock);
+    for (const auto& dp : data_points) {
+      fn(dp.value);
+    }
+  }
+
+  uint64_t get_current_window_duration_sec() const {
+    std::shared_lock lock(data_lock);
+    if (data_points.size() < 2) {
+      return 0;
+    }
+    auto duration = data_points.back().timestamp - data_points.front().timestamp;
+    return std::chrono::duration_cast<std::chrono::seconds>(duration).count();
+  }
+
+  bool is_empty() const {
+    std::shared_lock lock(data_lock);
+    return data_points.empty();
+  }
+
+  uint64_t get_time_from_last_sample() const {
+    if (data_points.empty()) {
+      return std::numeric_limits<uint64_t>::max();
+    }
+    auto duration = std::chrono::steady_clock::now() - data_points.back().timestamp;
+    return std::chrono::duration_cast<std::chrono::seconds>(duration).count();
+  }
+
+private:
+  void prune_old_data(TimePoint now) {
+    TimePoint window_start = now - window_duration;
+    while (!data_points.empty() && data_points.front().timestamp < window_start) {
+      data_points.pop_front();
+    }
+  }
+
+  mutable std::shared_mutex data_lock;
+  std::deque<DataPoint> data_points;
+  Duration window_duration;
+};
 
 class MetricAggregator : public Dispatcher {
 public:
-  MetricAggregator(CephContext *cct, MDSRank *mds, MgrClient *mgrc);
+  MetricAggregator(CephContext *cct, MDSRank *mds);
 
   int init();
   void shutdown();
@@ -58,14 +149,10 @@ private:
   ceph::mutex lock = ceph::make_mutex("MetricAggregator::lock");
   CephContext *m_cct;
   MDSRank *mds;
-  MgrClient *mgrc;
 
   // maintain a map of rank to list of clients so that when a rank
   // goes away we cull metrics of clients connected to that rank.
   std::map<mds_rank_t, std::unordered_set<entity_inst_t>> clients_by_rank;
-
-  // user query to metrics map
-  std::map<MDSPerfMetricQuery, std::map<MDSPerfMetricKey, PerformanceCounters>> query_metrics_map;
 
   MDSPinger mds_pinger;
   std::thread pinger;
@@ -93,9 +180,6 @@ private:
   void cull_metrics_for_rank(mds_rank_t rank);
 
   void ping_all_active_ranks();
-
-  void set_perf_queries(const ConfigPayload &config_payload);
-  MetricPayload get_perf_reports();
 };
 
 #endif // CEPH_MDS_METRIC_AGGREGATOR_H

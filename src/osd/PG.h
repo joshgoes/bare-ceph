@@ -38,8 +38,6 @@
 #include "MissingLoc.h"
 #include "scrubber_common.h"
 
-#include "mgr/OSDPerfMetricTypes.h"
-
 #include <atomic>
 #include <list>
 #include <memory>
@@ -58,7 +56,6 @@ struct OSDShardPGSlot;
 class PG;
 struct OpRequest;
 typedef OpRequest::Ref OpRequestRef;
-class DynamicPerfStats;
 class PgScrubber;
 class ScrubBackend;
 
@@ -750,12 +747,6 @@ public:
     }
     void complete(int r) override;
   };
-
-  virtual void set_dynamic_perf_stats_queries(
-    const std::list<OSDPerfMetricQuery> &queries) {
-  }
-  virtual void get_dynamic_perf_stats(DynamicPerfStats *stats) {
-  }
 
   uint64_t get_min_alloc_size() const;
 

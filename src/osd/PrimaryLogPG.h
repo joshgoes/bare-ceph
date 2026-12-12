@@ -20,7 +20,6 @@
 #include <boost/tuple/tuple.hpp>
 #include "include/ceph_assert.h"
 #include "include/client_t.h"
-#include "DynamicPerfStats.h"
 #include "OSD.h"
 #include "PG.h"
 #include "Watch.h"
@@ -2167,14 +2166,6 @@ public:
     }
     return versions;
   }
-
-public:
-  void set_dynamic_perf_stats_queries(
-      const std::list<OSDPerfMetricQuery> &queries)  override;
-  void get_dynamic_perf_stats(DynamicPerfStats *stats)  override;
-
-private:
-  DynamicPerfStats m_dynamic_perf_stats;
 
 };
 

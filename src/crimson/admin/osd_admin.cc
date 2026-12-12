@@ -200,7 +200,7 @@ template std::unique_ptr<AdminSocketHook>
 make_asok_hook<RunOSDBenchHook>(crimson::osd::OSD& osd);
 
 /**
- * send the latest pg stats to mgr
+ * send the latest pg stats to mon
  */
 class FlushPgStatsHook : public AdminSocketHook {
 public:

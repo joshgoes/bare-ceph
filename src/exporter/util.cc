@@ -43,7 +43,7 @@ std::string read_file_to_string(std::string path) {
 	return buffer.str();
 }
 
-// Must be kept in sync with promethize() in src/pybind/mgr/prometheus/module.py
+// Convert Ceph perf counter names to Prometheus metric names
 void promethize(std::string &name) {
   if (name[name.size() - 1] == '-') {
     name[name.size() - 1] = '_';

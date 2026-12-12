@@ -1526,7 +1526,6 @@ TEST(Exporter, UpdateSockets) {
     // Create a mix of vstart and real cluster mock .asok files
     std::ofstream(mock_dir + "/ceph-osd.0.asok").close();
     std::ofstream(mock_dir + "/ceph-mds.a.asok").close();
-    std::ofstream(mock_dir + "/ceph-mgr.chatest-node-00.ijzynn.asok").close();
     std::ofstream(mock_dir + "/ceph-client.rgw.rgwfoo.chatest-node-00.yqaoen.2.94354846193952.asok").close();
     std::ofstream(mock_dir + "/ceph-client.ceph-exporter.chatest-node-00.asok").close();
     std::ofstream(mock_dir + "/ceph-mon.chatest-node-00.asok").close();

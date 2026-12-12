@@ -71,7 +71,6 @@ add_executable(crimson-osd
   ${PROJECT_SOURCE_DIR}/src/osd/PGLog.cc
   ${PROJECT_SOURCE_DIR}/src/osd/SnapMapper.cc
   ${PROJECT_SOURCE_DIR}/src/osd/osd_perf_counters.cc
-  ${PROJECT_SOURCE_DIR}/src/mgr/OSDPerfMetricTypes.cc
   watch.cc
   watch_conn.cc
   watch_timeout_request.cc

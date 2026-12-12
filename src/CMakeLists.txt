@@ -812,8 +812,8 @@ endif(NOT WITH_SYSTEM_ROCKSDB)
 
 if(WITH_MGR)
   add_subdirectory(mgr)
-  add_subdirectory(exporter)
 endif()
+add_subdirectory(exporter)
 
 set(librados_config_srcs
   librados-config.cc)

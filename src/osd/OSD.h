@@ -30,8 +30,6 @@
 #include "common/zipkin_trace.h"
 #include "common/ceph_timer.h"
 
-#include "mgr/MgrClient.h"
-
 #include "os/ObjectStore.h"
 
 #include "include/CompatSet.h"
@@ -93,6 +91,7 @@ class MOSDPGInfo;
 class MOSDPGRemove;
 class MOSDForceRecovery;
 class MMonGetPurgedSnapsReply;
+class MPGStats;
 
 class OSD;
 
@@ -1275,7 +1274,6 @@ protected:
   Messenger   *client_messenger;
   Messenger   *objecter_messenger;
   MonClient   *monc; // check the "monc helpers" list before accessing directly
-  MgrClient   mgrc;
   PerfCounters      *logger;
   PerfCounters      *recoverystate_perf;
   std::unique_ptr<ObjectStore> store;
@@ -2082,7 +2080,6 @@ protected:
                         ThreadPool::TPHandle *handle = NULL);
 
   bool require_mon_peer(const Message *m);
-  bool require_mon_or_mgr_peer(const Message *m);
   bool require_osd_peer(const Message *m);
 
   void handle_fast_pg_create(MOSDPGCreate2 *m);
@@ -2114,7 +2111,8 @@ protected:
 
   // -- status reporting --
   MPGStats *collect_pg_stats();
-  std::vector<DaemonHealthMetric> get_health_metrics();
+  void send_pg_stats();
+  void check_slow_ops();
 
 
 private:
@@ -2283,14 +2281,6 @@ public:
 
   /// op queue type set for the OSD
   op_queue_type_t osd_op_queue_type() const;
-
-private:
-  void set_perf_queries(const ConfigPayload &config_payload);
-  MetricPayload get_perf_reports();
-
-  ceph::mutex m_perf_queries_lock = ceph::make_mutex("OSD::m_perf_queries_lock");
-  std::list<OSDPerfMetricQuery> m_perf_queries;
-  std::map<OSDPerfMetricQuery, OSDPerfMetricLimits> m_perf_limits;
 };
 
 

@@ -39,7 +39,6 @@
 #include <sys/mount.h>
 #endif
 
-#include "mgr/DaemonHealthMetric.h" // for enum daemon_metric
 #include "osd/PG.h"
 #include "osd/scrubber/scrub_machine.h"
 #include "osd/scrubber/pg_scrubber.h"
@@ -2433,7 +2432,6 @@ OSD::OSD(CephContext *cct_,
   client_messenger(external_messenger),
   objecter_messenger(osdc_messenger),
   monc(mc),
-  mgrc(cct_, client_messenger, &mc->monmap),
   logger(create_logger()),
   recoverystate_perf(create_recoverystate_perf()),
   store(std::move(store_)),
@@ -3187,7 +3185,7 @@ will start to track new ops received afterwards.";
   }
 
   else if (prefix == "flush_pg_stats") {
-    mgrc.send_pgstats();
+    send_pg_stats();
     f->dump_unsigned("stat_seq", service.get_osd_stat_seq());
   }
 
@@ -3939,28 +3937,16 @@ int OSD::init()
   }
   monc->set_handle_authentication_dispatcher(this);
 
-  monc->set_want_keys(CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD
-                      | CEPH_ENTITY_TYPE_MGR);
+  monc->set_want_keys(CEPH_ENTITY_TYPE_MON | CEPH_ENTITY_TYPE_OSD);
   r = monc->init();
   if (r < 0)
     goto out;
-
-  mgrc.set_pgstats_cb([this]() { return collect_pg_stats(); });
-  mgrc.set_perf_metric_query_cb(
-    [this](const ConfigPayload &config_payload) {
-        set_perf_queries(config_payload);
-      },
-      [this] {
-        return get_perf_reports();
-      });
-  mgrc.init();
 
   // tell monc about log_client so it will know about mon session resets
   monc->set_log_client(&log_client);
   update_log_config();
 
   // i'm ready!
-  client_messenger->add_dispatcher_tail(&mgrc);
   client_messenger->add_dispatcher_tail(this);
   cluster_messenger->add_dispatcher_head(this);
 
@@ -4076,9 +4062,6 @@ int OSD::init()
 
   // subscribe to any pg creations
   monc->sub_want("osd_pg_creates", last_pg_create_epoch, 0);
-
-  // MgrClient needs this (it doesn't have MonClient reference itself)
-  monc->sub_want("mgrmap", 0, 0);
 
   // we don't need to ask for an osdmap here; objecter will
   //monc->sub_want("osdmap", osdmap->get_epoch(), CEPH_SUBSCRIBE_ONETIME);
@@ -4693,12 +4676,6 @@ int OSD::shutdown()
     cct->_conf.set_val("debug_ms", "100");
     cct->_conf.apply_changes(nullptr);
   }
-
-  // stop MgrClient earlier as it's more like an internal consumer of OSD
-  // 
-  // should occur before unmounting the database in fast-shutdown to avoid
-  // a race condition (see https://tracker.ceph.com/issues/56101)
-  mgrc.shutdown();
 
   if (cct->_conf->osd_fast_shutdown) {
     // first, stop new task from being taken from op_shardedwq
@@ -5557,11 +5534,6 @@ PGRef OSD::handle_pg_create_info(const OSDMapRef& osdmap,
     rctx.transaction);
 
   pg->init_collection_pool_opts();
-
-  if (pg->is_primary()) {
-    std::lock_guard locker{m_perf_queries_lock};
-    pg->set_dynamic_perf_stats_queries(m_perf_queries);
-  }
 
   pg->handle_initialize(rctx);
   pg->handle_activate_map(rctx, startmap->get_epoch());
@@ -6525,18 +6497,24 @@ void OSD::tick_without_osd_lock()
       std::lock_guard l{heartbeat_lock};
       heartbeat_check();
     }
-    map_lock.lock_shared();
-    std::lock_guard l(mon_report_lock);
+    bool do_pg_stats = false;
+    {
+      std::shared_lock map_l{map_lock};
+      std::lock_guard l(mon_report_lock);
 
-    // mon report?
-    utime_t now = ceph_clock_now();
-    if (service.need_fullness_update() ||
-	now - last_mon_report > cct->_conf->osd_mon_report_interval) {
-      last_mon_report = now;
-      send_full_update();
-      send_failures();
+      // mon report?
+      utime_t now = ceph_clock_now();
+      if (service.need_fullness_update() ||
+	  now - last_mon_report > cct->_conf->osd_mon_report_interval) {
+	last_mon_report = now;
+	send_full_update();
+	send_failures();
+	do_pg_stats = true;
+      }
     }
-    map_lock.unlock_shared();
+    if (do_pg_stats && is_active()) {
+      send_pg_stats();
+    }
 
     epoch_t max_waiting_epoch = 0;
     for (auto s : shards) {
@@ -6564,7 +6542,7 @@ void OSD::tick_without_osd_lock()
   }
 
   cct->check_debug_level_guard();
-  mgrc.update_daemon_health(get_health_metrics());
+  check_slow_ops();
   service.kick_recovery_queue();
   tick_timer_without_osd_lock.add_event_after(get_tick_interval(),
 					      new C_Tick_WithoutOSDLock(this));
@@ -6831,25 +6809,26 @@ void OSD::ms_handle_connect(Connection *con)
     } else if (is_booting()) {
       _send_boot();       // resend boot message
     } else {
-      map_lock.lock_shared();
-      std::lock_guard l2(mon_report_lock);
+      {
+	std::shared_lock map_l{map_lock};
+	std::lock_guard l2(mon_report_lock);
 
-      utime_t now = ceph_clock_now();
-      last_mon_report = now;
+	utime_t now = ceph_clock_now();
+	last_mon_report = now;
 
-      // resend everything, it's a new session
-      send_full_update();
-      send_alive();
-      service.requeue_pg_temp();
-      service.clear_sent_ready_to_merge();
-      service.send_pg_temp();
-      service.send_ready_to_merge();
-      service.send_pg_created();
-      requeue_failures();
-      send_failures();
-
-      map_lock.unlock_shared();
+	// resend everything, it's a new session
+	send_full_update();
+	send_alive();
+	service.requeue_pg_temp();
+	service.clear_sent_ready_to_merge();
+	service.send_pg_temp();
+	service.send_ready_to_merge();
+	service.send_pg_created();
+	requeue_failures();
+	send_failures();
+      }
       if (is_active()) {
+	send_pg_stats();
 	send_beacon(ceph::coarse_mono_clock::now());
       }
     }
@@ -6863,8 +6842,7 @@ void OSD::ms_handle_connect(Connection *con)
 
 void OSD::ms_handle_fast_connect(Connection *con)
 {
-  if (con->get_peer_type() != CEPH_ENTITY_TYPE_MON &&
-      con->get_peer_type() != CEPH_ENTITY_TYPE_MGR) {
+  if (con->get_peer_type() != CEPH_ENTITY_TYPE_MON) {
     if (auto s = ceph::ref_cast<Session>(con->get_priv()); !s) {
       s = ceph::make_ref<Session>(cct, con);
       con->set_priv(s);
@@ -6879,8 +6857,7 @@ void OSD::ms_handle_fast_connect(Connection *con)
 
 void OSD::ms_handle_fast_accept(Connection *con)
 {
-  if (con->get_peer_type() != CEPH_ENTITY_TYPE_MON &&
-      con->get_peer_type() != CEPH_ENTITY_TYPE_MGR) {
+  if (con->get_peer_type() != CEPH_ENTITY_TYPE_MON) {
     if (auto s = ceph::ref_cast<Session>(con->get_priv()); !s) {
       s = ceph::make_ref<Session>(cct, con);
       con->set_priv(s);
@@ -7978,6 +7955,9 @@ void OSD::_dispatch(Message *m)
   case MSG_MON_GET_PURGED_SNAPS_REPLY:
     handle_get_purged_snaps_reply(static_cast<MMonGetPurgedSnapsReply*>(m));
     break;
+  case MSG_PGSTATSACK:
+    m->put();
+    break;
 
     // osd
   case MSG_COMMAND:
@@ -7989,7 +7969,7 @@ void OSD::_dispatch(Message *m)
 void OSD::handle_fast_scrub(MOSDScrub2 *m)
 {
   dout(10) << __func__ <<  " " << *m << dendl;
-  if (!require_mon_or_mgr_peer(m)) {
+  if (!require_mon_peer(m)) {
     m->put();
     return;
   }
@@ -8096,111 +8076,95 @@ MPGStats* OSD::collect_pg_stats()
   return m;
 }
 
-vector<DaemonHealthMetric> OSD::get_health_metrics()
+void OSD::send_pg_stats()
 {
-  vector<DaemonHealthMetric> metrics;
-  {
-    utime_t oldest_secs;
-    const utime_t now = ceph_clock_now();
-    auto too_old = now;
-    too_old -= cct->_conf.get_val<double>("osd_op_complaint_time");
-    int slow = 0;
-    TrackedOpRef oldest_op;
-    OSDMapRef osdmap = get_osdmap();
-    // map of slow op counts by slow op event type for an aggregated logging to
-    // the cluster log.
-    map<uint8_t, int> slow_op_types;
-    // map of slow op counts by pool for reporting a pool name with highest
-    // slow ops.
-    map<uint64_t, int> slow_op_pools;
-    bool log_aggregated_slow_op =
-	    cct->_conf.get_val<bool>("osd_aggregated_slow_ops_logging");
-    auto count_slow_ops = [&](TrackedOp& op) {
-      if (op.get_initiated() < too_old) {
-        stringstream ss;
-        ss << "slow request " << op.get_desc()
-           << " initiated "
-           << op.get_initiated()
-           << " currently "
-           << op.state_string();
-        lgeneric_subdout(cct,osd,20) << ss.str() << dendl;
-        if (log_aggregated_slow_op) {
-          if (const OpRequest *req = dynamic_cast<const OpRequest *>(&op)) {
-            uint8_t op_type = req->state_flag();
-            auto m = req->get_req<MOSDFastDispatchOp>();
-            uint64_t poolid = m->get_spg().pgid.m_pool;
-            slow_op_types[op_type]++;
-            if (poolid > 0 && poolid <= (uint64_t) osdmap->get_pool_max()) {
-              slow_op_pools[poolid]++;
-            }
+  MPGStats *m = collect_pg_stats();
+  if (m) {
+    monc->send_mon_message(m);
+  }
+}
+
+void OSD::check_slow_ops()
+{
+  utime_t oldest_secs;
+  const utime_t now = ceph_clock_now();
+  auto too_old = now;
+  too_old -= cct->_conf.get_val<double>("osd_op_complaint_time");
+  int slow = 0;
+  TrackedOpRef oldest_op;
+  OSDMapRef osdmap = get_osdmap();
+  // map of slow op counts by slow op event type for an aggregated logging to
+  // the cluster log.
+  map<uint8_t, int> slow_op_types;
+  // map of slow op counts by pool for reporting a pool name with highest
+  // slow ops.
+  map<uint64_t, int> slow_op_pools;
+  bool log_aggregated_slow_op =
+	  cct->_conf.get_val<bool>("osd_aggregated_slow_ops_logging");
+  auto count_slow_ops = [&](TrackedOp& op) {
+    if (op.get_initiated() < too_old) {
+      stringstream ss;
+      ss << "slow request " << op.get_desc()
+         << " initiated "
+         << op.get_initiated()
+         << " currently "
+         << op.state_string();
+      lgeneric_subdout(cct,osd,20) << ss.str() << dendl;
+      if (log_aggregated_slow_op) {
+        if (const OpRequest *req = dynamic_cast<const OpRequest *>(&op)) {
+          uint8_t op_type = req->state_flag();
+          auto m = req->get_req<MOSDFastDispatchOp>();
+          uint64_t poolid = m->get_spg().pgid.m_pool;
+          slow_op_types[op_type]++;
+          if (poolid > 0 && poolid <= (uint64_t) osdmap->get_pool_max()) {
+            slow_op_pools[poolid]++;
           }
-        } else {
-          clog->warn() << ss.str();
         }
-	slow++;
-	if (!oldest_op || op.get_initiated() < oldest_op->get_initiated()) {
-	  oldest_op = &op;
-	}
-	return true;
       } else {
-	return false;
+        clog->warn() << ss.str();
       }
-    };
-    if (op_tracker.visit_ops_in_flight(&oldest_secs, count_slow_ops)) {
-      if (slow) {
-	derr << __func__ << " reporting " << slow << " slow ops, oldest is "
-	     << oldest_op->get_desc() << dendl;
-        if (log_aggregated_slow_op &&
-             slow_op_types.size() > 0) {
-          stringstream ss;
-          ss << slow << " slow requests (by type [ ";
-          for (const auto& [op_type, count] : slow_op_types) {
-            ss << "'" << OpRequest::get_state_string(op_type)
-               << "' : " << count
-               << " ";
-          }
-          auto slow_pool_it = std::max_element(slow_op_pools.begin(), slow_op_pools.end(),
-                                 [](std::pair<uint64_t, int> p1, std::pair<uint64_t, int> p2) {
-                                   return p1.second < p2.second;
-                                 });
-          if (slow_pool_it != slow_op_pools.end() &&
-              osdmap->get_pools().find(slow_pool_it->first) != osdmap->get_pools().end()) {
-            string pool_name = osdmap->get_pool_name(slow_pool_it->first);
-            ss << "] most affected pool [ '"
-               << pool_name
-               << "' : "
-               << slow_pool_it->second
-               << " ])";
-          } else {
-            ss << "])";
-          }
-          lgeneric_subdout(cct,osd,20) << ss.str() << dendl;
-          clog->warn() << ss.str();
-        }
+      slow++;
+      if (!oldest_op || op.get_initiated() < oldest_op->get_initiated()) {
+        oldest_op = &op;
       }
-      metrics.emplace_back(daemon_metric::SLOW_OPS, slow, oldest_secs);
+      return true;
     } else {
-      // no news is not good news.
-      metrics.emplace_back(daemon_metric::SLOW_OPS, 0, 0);
+      return false;
     }
-  }
-  {
-    std::lock_guard l(pending_creates_lock);
-    auto n_primaries = pending_creates_from_mon;
-    for (const auto& create : pending_creates_from_osd) {
-      if (create.second) {
-	n_primaries++;
+  };
+  if (op_tracker.visit_ops_in_flight(&oldest_secs, count_slow_ops)) {
+    if (slow) {
+      derr << __func__ << " reporting " << slow << " slow ops, oldest is "
+           << oldest_op->get_desc() << dendl;
+      if (log_aggregated_slow_op &&
+           slow_op_types.size() > 0) {
+        stringstream ss;
+        ss << slow << " slow requests (by type [ ";
+        for (const auto& [op_type, count] : slow_op_types) {
+          ss << "'" << OpRequest::get_state_string(op_type)
+             << "' : " << count
+             << " ";
+        }
+        auto slow_pool_it = std::max_element(slow_op_pools.begin(), slow_op_pools.end(),
+                               [](std::pair<uint64_t, int> p1, std::pair<uint64_t, int> p2) {
+                                 return p1.second < p2.second;
+                               });
+        if (slow_pool_it != slow_op_pools.end() &&
+            osdmap->get_pools().find(slow_pool_it->first) != osdmap->get_pools().end()) {
+          string pool_name = osdmap->get_pool_name(slow_pool_it->first);
+          ss << "] most affected pool [ '"
+             << pool_name
+             << "' : "
+             << slow_pool_it->second
+             << " ])";
+        } else {
+          ss << "])";
+        }
+        lgeneric_subdout(cct,osd,20) << ss.str() << dendl;
+        clog->warn() << ss.str();
       }
     }
-    metrics.emplace_back(daemon_metric::PENDING_CREATING_PGS, n_primaries);
   }
-  {
-    auto threshold = cct->_conf.get_val<int64_t>("high_debug_level_threshold");
-    auto [count, max_level] = DebugLevelGuard::count_elevated(
-      cct->_conf->subsys, threshold);
-    metrics.emplace_back(daemon_metric::HIGH_DEBUG_LEVEL, count, max_level);
-  }
-  return metrics;
 }
 
 // =====================================================
@@ -9480,18 +9444,6 @@ bool OSD::require_mon_peer(const Message *m)
   return true;
 }
 
-bool OSD::require_mon_or_mgr_peer(const Message *m)
-{
-  if (!m->get_connection()->peer_is_mon() &&
-      !m->get_connection()->peer_is_mgr()) {
-    dout(0) << "require_mon_or_mgr_peer received from non-mon, non-mgr "
-	    << m->get_connection()->get_peer_addr()
-	    << " " << *m << dendl;
-    return false;
-  }
-  return true;
-}
-
 bool OSD::require_osd_peer(const Message *m)
 {
   if (!m->get_connection()->peer_is_osd()) {
@@ -9731,7 +9683,7 @@ void OSD::handle_fast_pg_remove(MOSDPGRemove *m)
 void OSD::handle_fast_force_recovery(MOSDForceRecovery *m)
 {
   dout(10) << __func__ << " " << *m << dendl;
-  if (!require_mon_or_mgr_peer(m)) {
+  if (!require_mon_peer(m)) {
     m->put();
     return;
   }
@@ -10724,61 +10676,6 @@ epoch_t OSD::get_latest_osdmap()
 
   dout(10) << fmt::format("{} -- finish (epoch {})", __func__, epoch) << dendl;
   return epoch;
-}
-
-// --------------------------------
-
-void OSD::set_perf_queries(const ConfigPayload &config_payload) {
-  const OSDConfigPayload &osd_config_payload = std::get<OSDConfigPayload>(config_payload);
-  const std::map<OSDPerfMetricQuery, OSDPerfMetricLimits> &queries = osd_config_payload.config;
-  dout(10) << "setting " << queries.size() << " queries" << dendl;
-
-  std::list<OSDPerfMetricQuery> supported_queries;
-  for (auto &it : queries) {
-    auto &query = it.first;
-    if (!query.key_descriptor.empty()) {
-      supported_queries.push_back(query);
-    }
-  }
-  if (supported_queries.size() < queries.size()) {
-    dout(1) << queries.size() - supported_queries.size()
-            << " unsupported queries" << dendl;
-  }
-  {
-    std::lock_guard locker{m_perf_queries_lock};
-    m_perf_queries = supported_queries;
-    m_perf_limits = queries;
-  }
-  std::vector<PGRef> pgs;
-  _get_pgs(&pgs);
-  for (auto& pg : pgs) {
-    std::scoped_lock l{*pg};
-    pg->set_dynamic_perf_stats_queries(supported_queries);
-  }
-}
-
-MetricPayload OSD::get_perf_reports() {
-  OSDMetricPayload payload;
-  std::map<OSDPerfMetricQuery, OSDPerfMetricReport> &reports = payload.report;
-
-  std::vector<PGRef> pgs;
-  _get_pgs(&pgs);
-  DynamicPerfStats dps;
-  for (auto& pg : pgs) {
-    // m_perf_queries can be modified only in set_perf_queries by mgr client
-    // request, and it is protected by by mgr client's lock, which is held
-    // when set_perf_queries/get_perf_reports are called, so we may not hold
-    // m_perf_queries_lock here.
-    DynamicPerfStats pg_dps(m_perf_queries);
-    pg->lock();
-    pg->get_dynamic_perf_stats(&pg_dps);
-    pg->unlock();
-    dps.merge(pg_dps);
-  }
-  dps.add_to_reports(m_perf_limits, &reports);
-  dout(20) << "reports for " << reports.size() << " queries" << dendl;
-
-  return payload;
 }
 
 // =============================================================
