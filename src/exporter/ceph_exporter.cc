@@ -76,6 +76,11 @@ int main(int argc, char **argv) {
       ++i;
     }
   }
+  if (!args.empty()) {
+    std::cerr << "unrecognized arg " << args[0] << std::endl;
+    usage();
+    exit(1);
+  }
   common_init_finish(g_ceph_context);
 
   // Register signal handlers
