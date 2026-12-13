@@ -1,0 +1,523 @@
+name: bare-ceph Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref (branch, tag, or commit SHA) to build (defaults to dispatched ref)'
+        required: false
+        default: ''
+        type: string
+      draft:
+        description: 'Create GitHub Release as a draft'
+        required: false
+        default: false
+        type: boolean
+      build_type:
+        description: 'CMake build type (RelWithDebInfo preserves debug symbols; best with strip_binaries=false)'
+        required: false
+        default: 'Release'
+        type: choice
+        options:
+          - Release
+          - RelWithDebInfo
+      strip_binaries:
+        description: 'Strip debug symbols from runtime binaries and shared libraries'
+        required: false
+        default: true
+        type: boolean
+      enable_rdma:
+        description: 'Enable RDMA async messenger (WITH_RDMA=ON)'
+        required: false
+        default: false
+        type: boolean
+      enable_manpage:
+        description: 'Build and install man pages (WITH_MANPAGE=ON)'
+        required: false
+        default: false
+        type: boolean
+
+# -----------------------------------------------------------------------------
+# Default build configuration for tag-triggered releases (and baseline defaults).
+# Flip these in the future when you want RDMA, manpages, or debug symbols
+# enabled by default on tag pushes (e.g., once running on larger runners):
+#   - Option (2) RDMA + manpages: set DEFAULT_ENABLE_RDMA / DEFAULT_ENABLE_MANPAGE to 'true'
+#   - Option (3) Debug symbols:   set DEFAULT_BUILD_TYPE to 'RelWithDebInfo' and
+#                                 DEFAULT_STRIP_BINARIES to 'false'
+# -----------------------------------------------------------------------------
+env:
+  DEFAULT_BUILD_TYPE: Release
+  DEFAULT_STRIP_BINARIES: 'true'
+  DEFAULT_ENABLE_RDMA: 'false'
+  DEFAULT_ENABLE_MANPAGE: 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bare-ceph-release-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      version_label: ${{ steps.meta.outputs.version_label }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      is_tag: ${{ steps.meta.outputs.is_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+      build_type: ${{ steps.meta.outputs.build_type }}
+      strip_binaries: ${{ steps.meta.outputs.strip_binaries }}
+      enable_rdma: ${{ steps.meta.outputs.enable_rdma }}
+      enable_manpage: ${{ steps.meta.outputs.enable_manpage }}
+    steps:
+      - name: Checkout target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref != '' && inputs.ref || github.ref }}
+          fetch-depth: 1
+
+      - name: Compute release version and build flags
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="$(git rev-parse --short=8 HEAD)"
+          TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
+
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == refs/tags/* ]]; then
+            IS_TAG="true"
+            VERSION_LABEL="${GITHUB_REF_NAME}"
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            if [[ "${VERSION_LABEL}" == *-* ]]; then
+              IS_PRERELEASE="true"
+            else
+              IS_PRERELEASE="false"
+            fi
+            IS_DRAFT="false"
+            BUILD_TYPE="${DEFAULT_BUILD_TYPE}"
+            STRIP_BINARIES="${DEFAULT_STRIP_BINARIES}"
+            ENABLE_RDMA="${DEFAULT_ENABLE_RDMA}"
+            ENABLE_MANPAGE="${DEFAULT_ENABLE_MANPAGE}"
+          else
+            IS_TAG="false"
+            VERSION_LABEL="c${SHORT_SHA}-${TIMESTAMP}"
+            RELEASE_TAG="${VERSION_LABEL}"
+            IS_PRERELEASE="true"
+            IS_DRAFT="${{ inputs.draft }}"
+            BUILD_TYPE="${{ inputs.build_type }}"
+            STRIP_BINARIES="${{ inputs.strip_binaries }}"
+            ENABLE_RDMA="${{ inputs.enable_rdma }}"
+            ENABLE_MANPAGE="${{ inputs.enable_manpage }}"
+          fi
+
+          {
+            echo "commit_sha=${COMMIT_SHA}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "version_label=${VERSION_LABEL}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "is_tag=${IS_TAG}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+            echo "is_draft=${IS_DRAFT}"
+            echo "build_type=${BUILD_TYPE}"
+            echo "strip_binaries=${STRIP_BINARIES}"
+            echo "enable_rdma=${ENABLE_RDMA}"
+            echo "enable_manpage=${ENABLE_MANPAGE}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Resolved release metadata:"
+          echo "  commit_sha     = ${COMMIT_SHA}"
+          echo "  version_label  = ${VERSION_LABEL}"
+          echo "  release_tag    = ${RELEASE_TAG}"
+          echo "  is_tag         = ${IS_TAG}"
+          echo "  is_prerelease  = ${IS_PRERELEASE}"
+          echo "  is_draft       = ${IS_DRAFT}"
+          echo "  build_type     = ${BUILD_TYPE}"
+          echo "  strip_binaries = ${STRIP_BINARIES}"
+          echo "  enable_rdma    = ${ENABLE_RDMA}"
+          echo "  enable_manpage = ${ENABLE_MANPAGE}"
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Disk space before cleanup:"
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/.ghcup
+          sudo apt-get clean
+          echo "Disk space after cleanup:"
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          fetch-depth: 1
+
+      - name: Initialize required git submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 -- \
+            src/BLAKE3 \
+            src/crypto/isa-l/isa-l_crypto \
+            src/fmt \
+            src/isa-l \
+            src/libkmip \
+            src/rocksdb \
+            src/xxHash
+          git submodule update --init --recursive --depth 1 -- src/s3select
+
+      - name: Install Ubuntu 24.04 build dependencies
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
+          ENABLE_MANPAGE: ${{ needs.prepare.outputs.enable_manpage }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          PKGS=(
+            build-essential cmake ninja-build ccache lld patchelf file
+            gperf bison flex pkg-config libtool automake autoconf-archive patch cpio
+            cython3 python3-dev python3-setuptools python3-yaml python3-prettytable
+            libaio-dev libblkid-dev libc-ares-dev libcap-dev libcap-ng-dev
+            libcryptsetup-dev libcurl4-openssl-dev libexpat1-dev
+            libfuse-dev libgoogle-perftools-dev
+            libicu-dev libjerasure-dev libkeyutils-dev
+            libldap2-dev liblmdb-dev liblua5.3-dev liblz4-dev libnbd-dev
+            libncurses-dev libnl-genl-3-dev libnuma-dev liboath-dev libsnappy-dev
+            libsqlite3-dev libssl-dev libsystemd-dev libudev-dev liburing-dev
+            libxml2-dev libzstd-dev xfslibs-dev zlib1g-dev uuid-dev uuid-runtime
+          )
+          if [[ "${TARGET_ARCH}" == "amd64" ]]; then
+            PKGS+=(nasm)
+          fi
+          if [[ "${ENABLE_RDMA}" == "true" ]]; then
+            PKGS+=(libibverbs-dev librdmacm-dev)
+          fi
+          if [[ "${ENABLE_MANPAGE}" == "true" ]]; then
+            PKGS+=(python3-sphinx)
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PKGS[@]}"
+          sudo apt-get clean
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt') }}
+          restore-keys: |
+            ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-
+            ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-
+            ccache-bare-ceph-${{ matrix.arch }}-
+
+      - name: Configure ccache
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.cache/ccache
+          ccache --set-config=cache_dir="${HOME}/.cache/ccache"
+          ccache --set-config=max_size=4G
+          ccache --set-config=compression=true
+          ccache --zero-stats
+
+      - name: Configure CMake
+        shell: bash
+        env:
+          BUILD_TYPE: ${{ needs.prepare.outputs.build_type }}
+          ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
+          ENABLE_MANPAGE: ${{ needs.prepare.outputs.enable_manpage }}
+        run: |
+          set -euo pipefail
+          NPROC="$(nproc)"
+          WITH_RDMA_FLAG="OFF"
+          WITH_MANPAGE_FLAG="OFF"
+          if [[ "${ENABLE_RDMA}" == "true" ]]; then WITH_RDMA_FLAG="ON"; fi
+          if [[ "${ENABLE_MANPAGE}" == "true" ]]; then WITH_MANPAGE_FLAG="ON"; fi
+
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+            -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG" \
+            -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g1 -DNDEBUG" \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib:$ORIGIN/../lib/ceph' \
+            -DCMAKE_LINKER_TYPE=LLD \
+            -DWITH_CCACHE=ON \
+            -DNINJA_MAX_COMPILE_JOBS="${NPROC}" \
+            -DNINJA_MAX_LINK_JOBS=1 \
+            -DBOOST_J="${NPROC}" \
+            -DENABLE_GIT_VERSION=ON \
+            -DWITH_PYTHON3=3.12 \
+            -DPython3_EXECUTABLE=/usr/bin/python3 \
+            -DWITH_SYSTEMD=ON \
+            -DWITH_TESTS=OFF \
+            -DWITH_CATCH2=OFF \
+            -DWITH_BLUESTORE=ON \
+            -DWITH_CEPHFS=ON \
+            -DWITH_FUSE=ON \
+            -DWITH_RBD=ON \
+            -DWITH_KRBD=ON \
+            -DWITH_RADOSGW=ON \
+            -DWITH_RADOSGW_BEAST_OPENSSL=ON \
+            -DWITH_LIBCEPHFS=ON \
+            -DWITH_LIBCEPHSQLITE=ON \
+            -DWITH_LIBRADOSSTRIPER=ON \
+            -DWITH_LIBURING=ON \
+            -DWITH_LZ4=ON \
+            -DWITH_XFS=ON \
+            -DWITH_OPENLDAP=ON \
+            -DWITH_RDMA="${WITH_RDMA_FLAG}" \
+            -DWITH_MANPAGE="${WITH_MANPAGE_FLAG}" \
+            -DWITH_RADOSGW_AMQP_ENDPOINT=OFF \
+            -DWITH_RADOSGW_KAFKA_ENDPOINT=OFF \
+            -DWITH_RADOSGW_DBSTORE=OFF \
+            -DWITH_RADOSGW_POSIX=OFF \
+            -DWITH_RADOSGW_D4N=OFF \
+            -DWITH_RADOSGW_LUA_PACKAGES=OFF \
+            -DWITH_RADOSGW_SELECT_PARQUET=OFF \
+            -DWITH_RADOSGW_ARROW_FLIGHT=OFF \
+            -DWITH_RADOSGW_LANCEDB=OFF \
+            -DWITH_NVMEOF_GATEWAY_MONITOR_CLIENT=OFF \
+            -DWITH_JAEGER=OFF \
+            -DWITH_BREAKPAD=OFF \
+            -DWITH_LTTNG=OFF \
+            -DWITH_BABELTRACE=OFF \
+            -DWITH_DPDK=OFF \
+            -DWITH_QATLIB=OFF \
+            -DWITH_QATZIP=OFF \
+            -DWITH_SPDK=OFF \
+            -DWITH_CRIMSON=OFF \
+            -DWITH_CEPHFS_JAVA=OFF \
+            -DWITH_SYSTEM_BOOST=OFF \
+            -DWITH_SYSTEM_ROCKSDB=OFF \
+            -DWITH_SYSTEM_FMT=OFF \
+            -DWITH_SYSTEM_ZSTD=ON \
+            -DWITH_SYSTEM_LIBURING=ON \
+            -DWITH_SYSTEM_JERASURE=ON
+
+      - name: Build bare-ceph
+        shell: bash
+        run: |
+          set -euo pipefail
+          ninja -C build
+          ccache --show-stats
+
+      - name: Stage and package runtime & SDK tarballs
+        shell: bash
+        env:
+          VERSION_LABEL: ${{ needs.prepare.outputs.version_label }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          STRIP_BINARIES: ${{ needs.prepare.outputs.strip_binaries }}
+        run: |
+          set -euo pipefail
+
+          STAGE_FULL="${PWD}/stage-full"
+          RUNTIME_ROOT_NAME="bare-ceph-${VERSION_LABEL}"
+          SDK_ROOT_NAME="bare-ceph-${VERSION_LABEL}-sdk"
+          RUNTIME_DIR="${PWD}/stage-runtime/${RUNTIME_ROOT_NAME}"
+          SDK_DIR="${PWD}/stage-sdk/${SDK_ROOT_NAME}"
+          DIST_DIR="${PWD}/dist"
+
+          rm -rf "${STAGE_FULL}" "${PWD}/stage-runtime" "${PWD}/stage-sdk" "${DIST_DIR}"
+          mkdir -p "${RUNTIME_DIR}" "${SDK_DIR}" "${DIST_DIR}"
+
+          DESTDIR="${STAGE_FULL}" cmake --install build
+
+          # Populate runtime tree from CMAKE_INSTALL_PREFIX (/usr/local)
+          cp -a "${STAGE_FULL}/usr/local/." "${RUNTIME_DIR}/"
+
+          # Preserve any systemd/udev/etc files installed outside /usr/local by CMake
+          for extra_dir in lib/systemd lib/udev usr/lib/systemd usr/lib/udev etc; do
+            if [[ -d "${STAGE_FULL}/${extra_dir}" ]]; then
+              target_rel="${extra_dir#usr/}"
+              mkdir -p "${RUNTIME_DIR}/${target_rel}"
+              cp -a "${STAGE_FULL}/${extra_dir}/." "${RUNTIME_DIR}/${target_rel}/"
+            fi
+          done
+
+          # Populate SDK tree (C/C++ headers, static .a archives, pkg-config, and shared libs for linking/CGO)
+          if [[ -d "${STAGE_FULL}/usr/local/include" ]]; then
+            cp -a "${STAGE_FULL}/usr/local/include" "${SDK_DIR}/include"
+          fi
+          mkdir -p "${SDK_DIR}/lib"
+          if [[ -d "${STAGE_FULL}/usr/local/lib" ]]; then
+            # Copy static archives, pkgconfig metadata, and shared libs / .so symlinks
+            (
+              cd "${STAGE_FULL}/usr/local"
+              find lib \( -name '*.a' -o -name '*.pc' -o -name 'lib*.so*' \) -print0 \
+                | cpio -0pdm "${SDK_DIR}"
+            )
+          fi
+
+          # Trim dev-only artifacts from runtime tree
+          rm -rf "${RUNTIME_DIR}/include"
+          find "${RUNTIME_DIR}" -type f -name '*.a' -delete
+          find "${RUNTIME_DIR}" -type d -name 'pkgconfig' -prune -exec rm -rf {} +
+
+          # Optionally strip ELF binaries and shared libraries in the runtime tree
+          # (--strip-unneeded preserves .dynsym needed for Ceph's dynamically loaded plugins)
+          if [[ "${STRIP_BINARIES}" == "true" ]]; then
+            while IFS= read -r -d '' elf; do
+              if file -b "${elf}" | grep -qE '^ELF '; then
+                strip --strip-unneeded "${elf}" || true
+              fi
+            done < <(find "${RUNTIME_DIR}" -type f -print0)
+          fi
+
+          # Verify core bare-ceph binaries are present and ceph-mgr/cephadm are absent
+          for bin in ceph-mon ceph-osd ceph-mds radosgw rbd rados ceph-exporter ceph-monstore-tool ceph-kvstore-tool osdmaptool ceph; do
+            if [[ ! -x "${RUNTIME_DIR}/bin/${bin}" ]]; then
+              echo "ERROR: expected runtime binary missing: ${RUNTIME_DIR}/bin/${bin}" >&2
+              exit 1
+            fi
+          done
+          for forbidden in ceph-mgr cephadm ceph-crash; do
+            if [[ -e "${RUNTIME_DIR}/bin/${forbidden}" || -e "${RUNTIME_DIR}/sbin/${forbidden}" ]]; then
+              echo "ERROR: forbidden binary found in runtime tree: ${forbidden}" >&2
+              exit 1
+            fi
+          done
+
+          RUNTIME_TARBALL="${DIST_DIR}/bare-ceph-${VERSION_LABEL}-linux-${TARGET_ARCH}.tar.gz"
+          SDK_TARBALL="${DIST_DIR}/bare-ceph-${VERSION_LABEL}-sdk-linux-${TARGET_ARCH}.tar.gz"
+
+          tar -C "${PWD}/stage-runtime" \
+            --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "${RUNTIME_TARBALL}" "${RUNTIME_ROOT_NAME}"
+
+          tar -C "${PWD}/stage-sdk" \
+            --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "${SDK_TARBALL}" "${SDK_ROOT_NAME}"
+
+          ls -lh "${DIST_DIR}"
+
+      - name: Upload build tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: bare-ceph-dist-${{ matrix.arch }}
+          path: dist/bare-ceph-*.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all architecture tarballs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bare-ceph-dist-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          LC_ALL=C sha256sum bare-ceph-*.tar.gz | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'release-assets/*'
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          VERSION_LABEL: ${{ needs.prepare.outputs.version_label }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          IS_TAG: ${{ needs.prepare.outputs.is_tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+          BUILD_TYPE: ${{ needs.prepare.outputs.build_type }}
+          STRIP_BINARIES: ${{ needs.prepare.outputs.strip_binaries }}
+          ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
+          ENABLE_MANPAGE: ${{ needs.prepare.outputs.enable_manpage }}
+        run: |
+          set -euo pipefail
+
+          NOTES_FILE="$(mktemp)"
+          cat > "${NOTES_FILE}" <<EOF
+          ## bare-ceph \`${VERSION_LABEL}\`
+
+          Manager-less, cephadm-free bare-metal Ceph binaries built on Ubuntu 24.04 (\`linux-amd64\` and \`linux-arm64\`).
+
+          ### Build Metadata
+          - **Commit:** \`${COMMIT_SHA}\`
+          - **Build Type:** \`${BUILD_TYPE}\` (stripped: \`${STRIP_BINARIES}\`)
+          - **Install Prefix / RPATH:** \`/usr/local\` with relative \`\$ORIGIN/../lib:\$ORIGIN/../lib/ceph\`
+          - **Optional Features:** \`WITH_RDMA=${ENABLE_RDMA}\`, \`WITH_MANPAGE=${ENABLE_MANPAGE}\`
+
+          ### Release Tarballs
+          - \`bare-ceph-${VERSION_LABEL}-linux-{amd64,arm64}.tar.gz\` — Full runtime tree (\`bin/\`, \`sbin/\`, \`lib/\`, plugins, Python bindings, systemd units, udev rules)
+          - \`bare-ceph-${VERSION_LABEL}-sdk-linux-{amd64,arm64}.tar.gz\` — C/C++ development headers (\`include/\`), shared libs, and static \`.a\` archives (e.g., for CGO / custom clients)
+          - \`SHA256SUMS\` — SHA-256 checksums for all release archives
+
+          ### Verify Checksums
+          \`\`\`bash
+          sha256sum -c SHA256SUMS --ignore-missing
+          \`\`\`
+          EOF
+
+          GH_ARGS=(
+            release create "${RELEASE_TAG}"
+            --repo "${GITHUB_REPOSITORY}"
+            --title "bare-ceph ${VERSION_LABEL}"
+            --notes-file "${NOTES_FILE}"
+          )
+          if [[ "${IS_TAG}" != "true" ]]; then
+            GH_ARGS+=(--target "${COMMIT_SHA}")
+          fi
+          if [[ "${IS_PRERELEASE}" == "true" ]]; then
+            GH_ARGS+=(--prerelease)
+          fi
+          if [[ "${IS_DRAFT}" == "true" ]]; then
+            GH_ARGS+=(--draft)
+          fi
+
+          gh "${GH_ARGS[@]}" release-assets/*
