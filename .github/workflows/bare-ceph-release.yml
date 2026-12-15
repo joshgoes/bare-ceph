@@ -383,8 +383,8 @@ jobs:
               mkdir -p "${MOD_BUILD_DIR}"
               (
                 cd "${REPO_ROOT}/src/pybind/${mod}"
-                CC="ccache gcc" \
-                CXX="ccache g++" \
+                CC="gcc" \
+                CXX="g++" \
                 LDSHARED="gcc -shared -fuse-ld=lld" \
                 CPPFLAGS="-iquote${REPO_ROOT}/src/include -w -Dvoid0=dead_function(void) -D__Pyx_check_single_interpreter(ARG)=ARG##0 -fno-var-tracking-assignments" \
                 LDFLAGS="-L${REPO_ROOT}/build/lib -Wl,-rpath-link,${REPO_ROOT}/build/lib" \
