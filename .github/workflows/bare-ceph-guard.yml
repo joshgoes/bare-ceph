@@ -1,0 +1,48 @@
+name: bare-ceph Static Guard
+
+on:
+  push:
+    branches:
+      - 'bare-*'
+  pull_request:
+    branches:
+      - 'bare-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bare-ceph-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-guard:
+    name: Enforce Purge Invariants & Config Validity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Validate .bare-ceph YAML configs & workflow syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 - <<'PY'
+          import glob
+          import yaml
+
+          for path in [".bare-ceph/sync-config.yml", ".bare-ceph/purge-manifest.yml"] + sorted(glob.glob(".github/workflows/bare-ceph*.yml")):
+              with open(path, "r", encoding="utf-8") as fh:
+                  data = yaml.safe_load(fh)
+              assert isinstance(data, dict), f"{path} must parse as a YAML mapping"
+              print(f"OK YAML: {path}")
+          PY
+
+      - name: Run bare-ceph purge static guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 .bare-ceph/static-guard.py

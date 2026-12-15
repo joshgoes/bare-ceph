@@ -1,0 +1,121 @@
+# Authoritative purge manifest for bare-ceph.
+# Used by deterministic Tier 0 filtering, automatic conflict pruning of purged paths,
+# and post-merge static guard checks to prevent mgr/cephadm/container resurrection.
+
+# Directories and files permanently removed in bare-ceph.
+# Upstream changes exclusively matching these patterns fast-path as Tier 0 (-s ours).
+purged_paths:
+  # Manager daemon, Python runtime, and modules
+  - src/mgr/**
+  - src/ceph_mgr.cc
+  - src/pybind/mgr/**
+  - src/pybind/ceph_mgr_repl.py
+  - src/crimson/mgr/**
+  - src/mon/MgrMap.cc
+  - src/mon/MgrMap.h
+  - src/mon/MgrMonitor.cc
+  - src/mon/MgrMonitor.h
+  - src/mon/MgrStatMonitor.cc
+  - src/mon/MgrStatMonitor.h
+  - src/messages/MMgrBeacon.h
+  - src/messages/MMgrClose.h
+  - src/messages/MMgrCommand.h
+  - src/messages/MMgrCommandReply.h
+  - src/messages/MMgrConfigure.h
+  - src/messages/MMgrDigest.h
+  - src/messages/MMgrMap.h
+  - src/messages/MMgrOpen.h
+  - src/messages/MMgrReport.h
+  - src/messages/MMgrUpdate.h
+  - src/messages/MMonMgrReport.h
+  - src/messages/MServiceMap.h
+  - src/common/options/mgr.yaml.in
+  - src/osd/DynamicPerfStats.h
+  - src/tracing/mgroprequest.c
+  - src/tracing/mgroprequest.tp
+
+  # cephadm, orchestration, node-proxy, telemetry, crash, containers, monitoring
+  - src/cephadm/**
+  - src/ceph-node-proxy/**
+  - src/telemetry/**
+  - src/ceph-crash.in
+  - src/python-common/**
+  - src/ceph-volume/ceph_volume/drive_group/**
+  - src/cstart.sh
+  - src/ckill.sh
+  - container/**
+  - monitoring/**
+
+  # Systemd and Debian packaging for removed daemons/modules
+  - systemd/ceph-mgr@.service.in
+  - systemd/ceph-mgr.target
+  - systemd/ceph-crash.service.in
+  - debian/ceph-mgr*
+  - debian/cephadm*
+  - debian/python3-ceph-common.install
+  - debian/ceph-grafana-dashboards.install
+  - debian/ceph-prometheus-alerts.install
+  - debian/cephfs-top.install
+
+  # Purged docs and QA suites
+  - doc/mgr/**
+  - doc/cephadm/**
+  - doc/monitoring/**
+  - doc/hardware-monitoring/**
+  - doc/man/8/ceph-mgr.rst
+  - doc/man/8/cephadm.rst
+  - doc/man/8/ceph-crash.rst
+  - doc/man/8/cephfs-top.rst
+  - qa/suites/orch/**
+  - qa/suites/ceph-ansible/**
+  - qa/suites/cephmetrics/**
+  - src/test/mgr/**
+  - src/test/test_ceph_crash.py
+  - src/test/behave_tests/**
+
+# Symbols, headers, and CMake flags that must NOT be reintroduced into kept code
+# (excluding explicit legacy migration / ABI compatibility allowlisted files below).
+forbidden_patterns:
+  headers:
+    - '#include\s+[<"]mgr/'
+    - '#include\s+[<"]mon/Mgr(Map|Monitor|StatMonitor)\.h[>"]'
+    - '#include\s+[<"]messages/MMgr'
+    - '#include\s+[<"]messages/MMonMgrReport\.h[>"]'
+    - '#include\s+[<"]messages/MServiceMap\.h[>"]'
+  cmake:
+    - '\bWITH_MGR\b'
+    - '\bWITH_CEPHADM\b'
+    - '\bWITH_MGR_DASHBOARD_FRONTEND\b'
+    - '\bWITH_MGR_ROOK_CLIENT\b'
+  symbols:
+    - '\bMgrClient\b'
+    - '\bMgrMonitor\b'
+    - '\bMgrStatMonitor\b'
+    - '\bMgrMap\b'
+    - '\bServiceMap\b'
+
+# Files intentionally allowed to reference legacy mgr/mgrstat metadata for
+# reversible offline migration, purge-mgr, wire compatibility, or librados ABI.
+static_guard_allowlist:
+  - .bare-ceph/**
+  - qa/standalone/bare-ceph/**
+  - src/mon/LegacyMgrState.h
+  - src/tools/ceph_monstore_tool.cc
+  - src/librados/**
+  - src/include/rados/**
+  - src/pybind/rados/**
+  - src/include/msgr.h
+  - src/msg/Message.h
+  - src/test/mon/test_monstore_purge_mgr.cc
+  - src/test/mon/test_pgstat_monitor.cc
+
+# Required git submodules for bare-ceph builds (unlisted submodules remain uninitialized).
+required_submodules:
+  - src/BLAKE3
+  - src/crypto/isa-l/isa-l_crypto
+  - src/fmt
+  - src/isa-l
+  - src/libkmip
+  - src/rocksdb
+  - src/s3select
+  - src/xxHash

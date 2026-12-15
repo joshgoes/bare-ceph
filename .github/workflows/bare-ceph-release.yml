@@ -100,10 +100,12 @@ jobs:
             IS_TAG="true"
             VERSION_LABEL="${GITHUB_REF_NAME}"
             RELEASE_TAG="${GITHUB_REF_NAME}"
-            if [[ "${VERSION_LABEL}" == *-* ]]; then
-              IS_PRERELEASE="true"
-            else
+            # Treat clean vX.Y.Z and fork hotfix vX.Y.Z-bare.N tags as stable releases;
+            # any other hyphenated suffix (e.g. -rc1, -beta1, -rc1-bare.1) is a prerelease.
+            if [[ "${VERSION_LABEL}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-bare\.[0-9]+)?$ ]]; then
               IS_PRERELEASE="false"
+            else
+              IS_PRERELEASE="true"
             fi
             IS_DRAFT="false"
             BUILD_TYPE="${DEFAULT_BUILD_TYPE}"

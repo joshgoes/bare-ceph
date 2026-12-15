@@ -1,0 +1,186 @@
+name: bare-ceph Upstream Mirror
+
+on:
+  schedule:
+    # Daily at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Inspect upstream delta and tags without pushing to origin'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bare-ceph-upstream-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror Upstream Branches & Post-Fork Tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout bare-main
+        uses: actions/checkout@v4
+        with:
+          ref: bare-main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Mirror upstream branches and post-fork tags
+        shell: bash
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+
+          /usr/bin/python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+          import yaml
+
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+
+          with open(".bare-ceph/sync-config.yml", "r", encoding="utf-8") as fh:
+              cfg = yaml.safe_load(fh)
+
+          upstream_url = cfg["upstream"]["url"]
+          mirror_tag_prefix = cfg["upstream"].get("mirror_tag_prefix", "upstream/")
+          tag_glob = cfg["upstream"].get("tag_glob", "v*")
+          branches = [b for b in cfg.get("branches", []) if b.get("enabled", True)]
+
+          def run(cmd, check=True, capture=False):
+              print("+", " ".join(cmd), flush=True)
+              return subprocess.run(
+                  cmd,
+                  check=check,
+                  text=True,
+                  capture_output=capture,
+              )
+
+          # Configure upstream remote idempotently
+          remotes = run(["git", "remote"], capture=True).stdout.split()
+          if "upstream" in remotes:
+              run(["git", "remote", "set-url", "upstream", upstream_url])
+          else:
+              run(["git", "remote", "add", "upstream", upstream_url])
+
+          # Ensure origin remote refs (branches + mirrored upstream tags) are current
+          run(["git", "fetch", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*", f"+refs/tags/{mirror_tag_prefix}*:refs/tags/{mirror_tag_prefix}*"])
+
+          # Fetch upstream v* tags into an isolated ref namespace (never refs/tags/v*)
+          run(["git", "fetch", "--no-tags", "upstream", f"+refs/tags/{tag_glob}:refs/upstream-tags/{tag_glob}"])
+
+          existing_origin_tags = set(
+              run(
+                  ["git", "for-each-ref", "--format=%(refname:short)", f"refs/tags/{mirror_tag_prefix}"],
+                  capture=True,
+              ).stdout.splitlines()
+          )
+          upstream_tag_refs = run(
+              ["git", "for-each-ref", "--format=%(refname)", "refs/upstream-tags/"],
+              capture=True,
+          ).stdout.splitlines()
+
+          summary_rows = []
+          mirrored_tags_total = []
+
+          for entry in branches:
+              up_branch = entry["upstream"]
+              bare_branch = entry["bare"]
+              fork_base = entry["fork_base_commit"]
+
+              # Fetch tracked upstream branch
+              run(["git", "fetch", "--no-tags", "upstream", f"+refs/heads/{up_branch}:refs/remotes/upstream/{up_branch}"])
+
+              up_sha = run(["git", "rev-parse", f"refs/remotes/upstream/{up_branch}"], capture=True).stdout.strip()
+              orig_ref = f"refs/remotes/origin/{up_branch}"
+              orig_check = run(["git", "rev-parse", "--verify", orig_ref], check=False, capture=True)
+
+              branch_action = "up-to-date"
+              if orig_check.returncode == 0:
+                  orig_sha = orig_check.stdout.strip()
+                  if orig_sha != up_sha:
+                      is_ff = run(["git", "merge-base", "--is-ancestor", orig_sha, up_sha], check=False)
+                      if is_ff.returncode != 0:
+                          print(
+                              f"ERROR: origin/{up_branch} ({orig_sha[:10]}) is not an ancestor of upstream/{up_branch} ({up_sha[:10]}). Refusing non-fast-forward push.",
+                              file=sys.stderr,
+                          )
+                          sys.exit(1)
+                      if dry_run:
+                          branch_action = f"would fast-forward {orig_sha[:9]} -> {up_sha[:9]}"
+                      else:
+                          run(["git", "push", "origin", f"refs/remotes/upstream/{up_branch}:refs/heads/{up_branch}"])
+                          branch_action = f"fast-forwarded {orig_sha[:9]} -> {up_sha[:9]}"
+              else:
+                  if dry_run:
+                      branch_action = f"would create {up_branch} @ {up_sha[:9]}"
+                  else:
+                      run(["git", "push", "origin", f"refs/remotes/upstream/{up_branch}:refs/heads/{up_branch}"])
+                      branch_action = f"created @ {up_sha[:9]}"
+
+              # Discover post-fork upstream tags reachable from upstream/<up_branch>
+              new_tags = []
+              for ref in upstream_tag_refs:
+                  tag_name = ref[len("refs/upstream-tags/"):]
+                  mirrored_name = f"{mirror_tag_prefix}{tag_name}"
+                  if mirrored_name in existing_origin_tags:
+                      continue
+
+                  commit_res = run(["git", "rev-parse", "--verify", f"{ref}^{{commit}}"], check=False, capture=True)
+                  if commit_res.returncode != 0:
+                      continue
+                  tag_commit = commit_res.stdout.strip()
+                  if tag_commit == fork_base:
+                      continue
+
+                  after_fork = run(["git", "merge-base", "--is-ancestor", fork_base, tag_commit], check=False)
+                  if after_fork.returncode != 0:
+                      continue
+                  on_branch = run(["git", "merge-base", "--is-ancestor", tag_commit, up_sha], check=False)
+                  if on_branch.returncode != 0:
+                      continue
+
+                  if dry_run:
+                      new_tags.append(f"{mirrored_name} (dry-run @ {tag_commit[:9]})")
+                  else:
+                      run(["git", "push", "origin", f"{tag_commit}:refs/tags/{mirrored_name}"])
+                      existing_origin_tags.add(mirrored_name)
+                      new_tags.append(f"{mirrored_name} (@ {tag_commit[:9]})")
+
+              mirrored_tags_total.extend(new_tags)
+
+              # Compute sync lag between bare_branch and upstream/<up_branch>
+              bare_ref = f"refs/remotes/origin/{bare_branch}"
+              bare_check = run(["git", "rev-parse", "--verify", bare_ref], check=False, capture=True)
+              if bare_check.returncode == 0:
+                  mb = run(["git", "merge-base", bare_ref, up_sha], capture=True).stdout.strip()
+                  pr_lag = run(["git", "rev-list", "--first-parent", "--count", f"{mb}..{up_sha}"], capture=True).stdout.strip()
+              else:
+                  pr_lag = "n/a (bare branch missing)"
+
+              summary_rows.append((up_branch, bare_branch, branch_action, pr_lag, ", ".join(new_tags) or "none"))
+
+          lines = [
+              f"## bare-ceph Upstream Mirror ({'DRY RUN' if dry_run else 'LIVE'})",
+              "",
+              "| Upstream Branch | Bare Branch | Mirror Action | First-Parent PRs Ahead of Bare | Newly Mirrored `upstream/*` Tags |",
+              "|---|---|---|---|---|",
+          ]
+          for row in summary_rows:
+              lines.append(f"| `{row[0]}` | `{row[1]}` | {row[2]} | **{row[3]}** | {row[4]} |")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(report)
+          PY

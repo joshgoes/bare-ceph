@@ -1,0 +1,38 @@
+# Declarative configuration for bare-ceph upstream mirroring and syncing.
+# Consumed by .github/workflows/bare-ceph-mirror.yml and (future) bare-ceph-sync.
+
+upstream:
+  url: https://github.com/ceph/ceph.git
+  # Upstream tag namespace mirrored onto origin (keeps refs/tags/v* exclusive to bare-ceph)
+  mirror_tag_prefix: upstream/
+  # Only mirror upstream tags matching this glob that are descendants of fork_base_commit
+  tag_glob: 'v*'
+
+# Tracked (upstream_branch -> bare_branch) pairs.
+# When upstream cuts a new stable release branch from main (e.g., umbrella),
+# fork bare-umbrella from the matching synced bare-main commit and add an entry here.
+branches:
+  - upstream: main
+    bare: bare-main
+    fork_base_commit: 6b78e828dc738bea54af125e9b94391c44837b6f
+    enabled: true
+
+sync:
+  # Hybrid strategy: optimistic batch merge (split at tag boundaries),
+  # falling back to serial first-parent PR-by-PR on conflict/guard/build failure.
+  mode: hybrid
+  tier0_auto_land: true
+  tier1_auto_land: true
+  tier2_require_pr: true
+  tier2_max_retries: 2
+  tag_release_mode: human-issue
+
+verification:
+  build_dir: build
+  e2e_command: ./qa/standalone/bare-ceph/run_e2e.sh --tier all --build-dir build
+  ctest_command: ctest --test-dir build --output-on-failure
+
+# Pluggable Tier 2 LLM hook (intentionally left unset; configure when wiring Antigravity/LLM)
+llm_hook:
+  enabled: false
+  command: ''

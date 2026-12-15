@@ -134,8 +134,8 @@ void NVMeofGwMon::tick()
   dout(15) <<  "NVMeofGwMon leader got a tick, pending epoch "
 	   << pending_map.epoch << dendl;
 
-  // handle exception of tick overdued in order to avoid false detection of
-  // overdued beacons, like it done in  MgrMonitor::tick
+  // handle exception of overdue tick in order to avoid false detection of
+  // overdue beacons
   if (last_beacon_check != ceph::coarse_mono_clock::zero() &&
     (now - last_beacon_check > (2 * mon_tick_interval))) { // 1 mon tick was missed
     // This case handles either local slowness (calls being delayed

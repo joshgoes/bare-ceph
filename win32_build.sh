@@ -159,8 +159,6 @@ MINGW_POSIX_FLAGS=1
 source "$SCRIPT_DIR/mingw_conf.sh"
 
 if [[ -z $SKIP_CMAKE ]]; then
-# We'll need to cross compile Boost.Python before enabling
-# "WITH_MGR".
 echo "Generating solution. Log: ${BUILD_DIR}/cmake.log"
 
 # This isn't propagated to some of the subprojects, we'll use an env variable
@@ -191,11 +189,11 @@ cmake -D CMAKE_PREFIX_PATH=$depsDirs \
       -D WITH_FUSE=OFF -D WITH_DOKAN=ON \
       -D WITH_BLUESTORE=OFF -D WITH_LEVELDB=OFF \
       -D WITH_LTTNG=OFF -D WITH_BABELTRACE=OFF -D WITH_JAEGER=OFF \
-      -D WITH_SYSTEM_BOOST=ON -D WITH_MGR=OFF -D WITH_KVS=OFF \
+      -D WITH_SYSTEM_BOOST=ON -D WITH_KVS=OFF \
       -D WITH_LIBCEPHFS=ON -D WITH_KRBD=OFF -D WITH_RADOSGW=OFF \
       -D ENABLE_SHARED=$ENABLE_SHARED -D WITH_RBD=ON -D BUILD_GMOCK=ON \
       -D WITH_CEPHFS=OFF -D WITH_MANPAGE=OFF \
-      -D WITH_MGR_DASHBOARD_FRONTEND=OFF -D WITH_SYSTEMD=OFF -D WITH_TESTS=ON \
+      -D WITH_SYSTEMD=OFF -D WITH_TESTS=ON \
       -D WITH_NVMEOF_GATEWAY_MONITOR_CLIENT=OFF \
       -D LZ4_INCLUDE_DIR=$lz4Include -D LZ4_LIBRARY=$lz4Lib \
       -D Backtrace_INCLUDE_DIR="$backtraceDir/include" \
