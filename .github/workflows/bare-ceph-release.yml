@@ -53,6 +53,9 @@ env:
   DEFAULT_STRIP_BINARIES: 'true'
   DEFAULT_ENABLE_RDMA: 'false'
   DEFAULT_ENABLE_MANPAGE: 'false'
+  # Extra CPython minor versions to build Cython bindings (rados, rbd, cephfs, rgw)
+  # alongside the runner's system Python 3.12 (built by CMake).
+  EXTRA_PYTHON_VERSIONS: '3.11 3.13 3.14'
 
 permissions:
   contents: read
@@ -339,6 +342,64 @@ jobs:
           ninja -C build
           ccache --show-stats
 
+      - name: Build extra CPython bindings (${{ env.EXTRA_PYTHON_VERSIONS }})
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${EXTRA_PYTHON_VERSIONS// /}" ]]; then
+            echo "No extra Python versions configured; skipping."
+            exit 0
+          fi
+
+          EXTRA_PY_PKGS=()
+          for py in ${EXTRA_PYTHON_VERSIONS}; do
+            EXTRA_PY_PKGS+=("python${py}-dev" "python${py}-venv")
+          done
+
+          if ! command -v add-apt-repository >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends software-properties-common
+          fi
+          sudo add-apt-repository -y ppa:deadsnakes/ppa
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${EXTRA_PY_PKGS[@]}"
+          sudo apt-get clean
+
+          REPO_ROOT="${PWD}"
+          EXTRA_PY_OUT="${REPO_ROOT}/stage-py-extra"
+          EXTRA_PY_WORK="${REPO_ROOT}/py-extra-work"
+          rm -rf "${EXTRA_PY_OUT}" "${EXTRA_PY_WORK}"
+          mkdir -p "${EXTRA_PY_OUT}" "${EXTRA_PY_WORK}"
+
+          for py in ${EXTRA_PYTHON_VERSIONS}; do
+            echo "=== Building Cython bindings for Python ${py} ==="
+            VENV_DIR="${EXTRA_PY_WORK}/venv-${py}"
+            "python${py}" -m venv "${VENV_DIR}"
+            "${VENV_DIR}/bin/pip" install --no-cache-dir --upgrade pip setuptools "Cython>=3.1"
+
+            for mod in rados rbd cephfs rgw; do
+              MOD_BUILD_DIR="${EXTRA_PY_WORK}/build-${py}/${mod}"
+              mkdir -p "${MOD_BUILD_DIR}"
+              (
+                cd "${REPO_ROOT}/src/pybind/${mod}"
+                CC="ccache gcc" \
+                CXX="ccache g++" \
+                LDSHARED="gcc -shared -fuse-ld=lld" \
+                CPPFLAGS="-iquote${REPO_ROOT}/src/include -w -Dvoid0=dead_function(void) -D__Pyx_check_single_interpreter(ARG)=ARG##0 -fno-var-tracking-assignments" \
+                LDFLAGS="-L${REPO_ROOT}/build/lib -Wl,-rpath-link,${REPO_ROOT}/build/lib" \
+                CYTHON_BUILD_DIR="${MOD_BUILD_DIR}" \
+                CEPH_LIBDIR="${REPO_ROOT}/build/lib" \
+                "${VENV_DIR}/bin/python" setup.py build_ext \
+                  --build-lib "${EXTRA_PY_OUT}" \
+                  --build-temp "${MOD_BUILD_DIR}/temp"
+              )
+            done
+          done
+
+          rm -rf "${EXTRA_PY_WORK}"
+          ls -la "${EXTRA_PY_OUT}"
+
       - name: Stage and package runtime & SDK tarballs
         shell: bash
         env:
@@ -362,6 +423,22 @@ jobs:
 
           # Populate runtime tree from CMAKE_INSTALL_PREFIX (/usr/local)
           cp -a "${STAGE_FULL}/usr/local/." "${RUNTIME_DIR}/"
+
+          # Stage extra CPython ABI-tagged .so bindings alongside the system 3.12 ones
+          # and set a relative RPATH so all Python extensions find lib/ and lib/ceph/.
+          PY_DIST_DIR="${RUNTIME_DIR}/lib/python3/dist-packages"
+          if [[ ! -d "${PY_DIST_DIR}" ]]; then
+            echo "ERROR: expected Python dist-packages directory missing: ${PY_DIST_DIR}" >&2
+            exit 1
+          fi
+          if [[ -d "${PWD}/stage-py-extra" ]]; then
+            cp -a "${PWD}/stage-py-extra/"*.so "${PY_DIST_DIR}/"
+          fi
+          for py_so in "${PY_DIST_DIR}/"*.cpython-*.so; do
+            if [[ -f "${py_so}" ]]; then
+              patchelf --set-rpath '$ORIGIN/../..:$ORIGIN/../../ceph' "${py_so}"
+            fi
+          done
 
           # Preserve any systemd/udev/etc files installed outside /usr/local by CMake
           for extra_dir in lib/systemd lib/udev usr/lib/systemd usr/lib/udev etc; do
@@ -413,6 +490,20 @@ jobs:
               echo "ERROR: forbidden binary found in runtime tree: ${forbidden}" >&2
               exit 1
             fi
+          done
+
+          # Verify CPython bindings exist and import cleanly (testing ABI + relative RPATH)
+          for py in 3.12 ${EXTRA_PYTHON_VERSIONS}; do
+            PY_BIN="python${py}"
+            EXT_SUFFIX="$("${PY_BIN}" -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")"
+            for mod in rados rbd cephfs rgw; do
+              if [[ ! -f "${PY_DIST_DIR}/${mod}${EXT_SUFFIX}" ]]; then
+                echo "ERROR: expected Python ${py} extension missing: ${PY_DIST_DIR}/${mod}${EXT_SUFFIX}" >&2
+                exit 1
+              fi
+            done
+            env -C /tmp PYTHONPATH="${PY_DIST_DIR}" "${PY_BIN}" -c \
+              "import rados, rbd, cephfs, rgw; print('Verified Python ${py}:', [m.__file__ for m in (rados, rbd, cephfs, rgw)])"
           done
 
           RUNTIME_TARBALL="${DIST_DIR}/bare-ceph-${VERSION_LABEL}-linux-${TARGET_ARCH}.tar.gz"
@@ -483,6 +574,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          PYTHON_VERSIONS_LIST="$(printf '%s\n' 3.12 ${EXTRA_PYTHON_VERSIONS} | awk 'NF' | sort -V | paste -sd', ' -)"
+
           NOTES_FILE="$(mktemp)"
           cat > "${NOTES_FILE}" <<EOF
           ## bare-ceph \`${VERSION_LABEL}\`
@@ -493,6 +586,7 @@ jobs:
           - **Commit:** \`${COMMIT_SHA}\`
           - **Build Type:** \`${BUILD_TYPE}\` (stripped: \`${STRIP_BINARIES}\`)
           - **Install Prefix / RPATH:** \`/usr/local\` with relative \`\$ORIGIN/../lib:\$ORIGIN/../lib/ceph\`
+          - **Python Bindings:** CPython \`${PYTHON_VERSIONS_LIST}\` (\`rados\`, \`rbd\`, \`cephfs\`, \`rgw\`)
           - **Optional Features:** \`WITH_RDMA=${ENABLE_RDMA}\`, \`WITH_MANPAGE=${ENABLE_MANPAGE}\`
 
           ### Release Tarballs
