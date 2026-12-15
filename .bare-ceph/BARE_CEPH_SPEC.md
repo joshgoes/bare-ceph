@@ -77,3 +77,16 @@ Any change landing on `bare-main` must preserve:
 1. Clean build of core binaries (`ceph-mon`, `ceph-osd`, `ceph-mds`, `radosgw`, `rbd`, `rados`, `ceph-exporter`, `ceph-monstore-tool`, `ceph-kvstore-tool`, `ceph-dencoder`, `osdmaptool`, `librados`, `cython_rados`, `ceph` CLI) with `ceph-mgr` / `cephadm` / `ceph-crash` absent.
 2. `ctest` unit suite passing (including `unittest_pgstat_monitor`, `unittest_monstore_purge_mgr`, `unittest_osd_monitor`, `unittest_exporter`, `unittest_mon_pgmap`, `unittest_mon_health_monitor`, `unittest_config_map`, `unittest_config`, `validate-options`, `test_ceph_argparse`).
 3. 4-tier E2E suite passing: `./qa/standalone/bare-ceph/run_e2e.sh --tier all --build-dir build` (95 tests across live `mgr`-less clusters, 3-mon leader failover + `PGMap` rebuild, `vstart.sh` `HEALTH_OK`, reversible offline migration, and `purge-mgr`).
+
+---
+
+## 6. Release Packaging & Fork-Owned Coupling
+
+`bare-ceph` keeps release and packaging customizations inside fork-owned files (`.github/workflows/bare-ceph-release.yml`, `.bare-ceph/*`) rather than modifying upstream CMake or Python packaging files, minimizing upstream merge-conflict surface.
+
+- **No bundling of third-party system `.so` libraries:** Release tarballs ship only Ceph's own binaries and shared libraries (linked dynamically against host distro libraries). Host distributions remain responsible for third-party library license compliance (including LGPL CCS) and CVE updates.
+- **Multi-CPython bindings (`3.11`, `3.12`, `3.13`, `3.14`):**
+  - CMake builds the default runner Python (`3.12`) bindings; `.github/workflows/bare-ceph-release.yml` then builds additional ABI-tagged Cython extensions (`rados`, `rbd`, `cephfs`, `rgw`) for `EXTRA_PYTHON_VERSIONS` (`3.11 3.13 3.14`) out-of-band and places all `*.cpython-3XX-*.so` files side-by-side in `lib/python3/dist-packages/` with relative RPATH `$ORIGIN/../..:$ORIGIN/../../ceph`.
+  - `bin/ceph` uses `-DPython3_EXECUTABLE=/usr/bin/python3` so its shebang (`#!/usr/bin/python3`) remains version-agnostic across Debian/Ubuntu hosts.
+- **Upstream sync contract to watch:** Although `src/pybind/{rados,rbd,cephfs,rgw}/setup.py` and `cmake/modules/Distutils.cmake` are not modified by `bare-ceph`, `.github/workflows/bare-ceph-release.yml` invokes those `setup.py` scripts directly (`setup.py build_ext --build-lib ... --build-temp ...` with `CEPH_LIBDIR`, `CYTHON_BUILD_DIR`, single-token `CC`/`CXX`, and `CPPFLAGS`/`LDFLAGS`). If an upstream PR refactors `src/pybind/*/setup.py` (e.g., migrates off `distutils` / `setup.py build_ext` or changes `CYTHON_BUILD_DIR`/`CEPH_LIBDIR`), `.github/workflows/bare-ceph-release.yml` must be updated in lockstep.
+
