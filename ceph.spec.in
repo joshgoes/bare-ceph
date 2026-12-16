@@ -132,6 +132,12 @@
 %global _find_debuginfo_dwz_opts %{nil}
 %endif
 %bcond_with sccache
+%bcond_with ccache
+%bcond_with ninja
+%bcond_without rdma
+%bcond_without nvmeof_monitor_client
+%bcond_without rgw_standalone
+%bcond_without s3select_parquet
 %if 0%{?rhel} && 0%{?rhel} >= 10
 %bcond_without pypkg
 %else
@@ -233,7 +239,16 @@ BuildRequires:  foundationdb-clients >= 7.3
 %endif
 BuildRequires:	pkgconfig(fuse3)
 BuildRequires:	git
+%if 0%{with nvmeof_monitor_client} || 0%{with jaeger}
 BuildRequires:	pkgconfig(grpc++)
+%endif
+%if 0%{with ccache}
+BuildRequires:	ccache
+%endif
+%if 0%{?fedora} || 0%{?rhel} >= 9
+BuildRequires:	pkgconfig(liburing)
+BuildRequires:	pkgconfig(libzstd)
+%endif
 # Before 13.3, an lto bug resulted in a segfault in SafeTimer and perhaps
 # elsewhere. Require the fixed version so we can reenable lto. See
 # ceph bug https://tracker.ceph.com/issues/63867
@@ -272,8 +287,10 @@ BuildRequires:	pkgconfig(nss)
 BuildRequires:	pkgconfig(libkeyutils)
 BuildRequires:	pkgconfig(openssl)
 BuildRequires:	pkgconfig(ldap)
+%if 0%{with rdma}
 BuildRequires:	pkgconfig(libibverbs)
 BuildRequires:	pkgconfig(librdmacm)
+%endif
 BuildRequires:	pkgconfig(liblz4) >= 1.7
 BuildRequires:	pkgconfig(libnl-3.0)
 BuildRequires:	pkgconfig(liboath)
@@ -300,7 +317,9 @@ BuildRequires:	pkgconfig(valgrind)
 BuildRequires:	which
 BuildRequires:	xfsprogs-devel
 BuildRequires:	xmlstarlet
+%ifarch x86_64
 BuildRequires:	nasm
+%endif
 BuildRequires:	pkgconfig(lua)
 BuildRequires:  pkgconfig(lmdb)
 %if 0%{with crimson} || 0%{with jaeger}
@@ -348,8 +367,10 @@ BuildRequires:	python3dist(asyncmock)
 BuildRequires:	python3dist(types-pyyaml)
 %endif
 %endif
+%if 0%{with s3select_parquet}
 BuildRequires:	pkgconfig(thrift) >= 0.13.0
 BuildRequires:  pkgconfig(re2)
+%endif
 BuildRequires:	pkgconfig(numa)
 %if 0%{with jaeger}
 BuildRequires:  bison
@@ -568,6 +589,7 @@ system. One or more instances of ceph-mon form a Paxos part-time
 parliament cluster that provides extremely reliable and durable storage
 of cluster membership, configuration, and state.
 
+%if 0%{with nvmeof_monitor_client}
 %package mon-client-nvmeof
 Summary:	Ceph NVMeoF Gateway Monitor Client
 %if 0%{?suse_version}
@@ -578,6 +600,7 @@ Requires:	librados2 = %{_epoch_prefix}%{version}-%{release}
 %description mon-client-nvmeof
 Ceph NVMeoF Gateway Monitor Client distributes Paxos ANA info
 to NVMeoF Gateway and provides beacons to the monitor daemon
+%endif
 
 %package fuse
 Summary:	Ceph fuse-based client
@@ -677,6 +700,7 @@ storage system.  This package provides a REST gateway to the
 object store that aims to implement a superset of Amazon's S3
 service as well as the OpenStack Object Storage ("Swift") API.
 
+%if 0%{with rgw_standalone}
 %package rgw-standalone
 Summary:	Rados REST gateway for filesystems
 %if 0%{?suse_version}
@@ -689,6 +713,7 @@ This package provides an Object REST gateway (S3 and Swift) on
 top of a filesystem that aims to implement a superset of Amazon's S3
 service as well as the OpenStack Object Storage ("Swift") API.
 It does not require or provide any of the rest of the Ceph services.
+%endif
 
 %if %{with ocf}
 %package resource-agents
@@ -1194,6 +1219,9 @@ env | sort
 mkdir -p %{_vpath_builddir}
 pushd %{_vpath_builddir}
 cmake \
+%if 0%{with ninja}
+    -G Ninja \
+%endif
 %if 0%{?suse_version} == 1500
     -DCMAKE_C_COMPILER=gcc-11 \
     -DCMAKE_CXX_COMPILER=g++-11 \
@@ -1214,6 +1242,20 @@ cmake \
     -DWITH_PYTHON3:STRING=%{python3_version} \
 %if 0%{?suse_version}
     -DWITH_RADOSGW_SELECT_PARQUET:BOOL=OFF \
+%endif
+%if 0%{without s3select_parquet}
+    -DWITH_RADOSGW_SELECT_PARQUET:BOOL=OFF \
+    -DWITH_RADOSGW_ARROW_FLIGHT:BOOL=OFF \
+%endif
+%if 0%{without rdma}
+    -DWITH_RDMA:BOOL=OFF \
+%endif
+%if 0%{without nvmeof_monitor_client}
+    -DWITH_NVMEOF_GATEWAY_MONITOR_CLIENT:BOOL=OFF \
+%endif
+%if 0%{without rgw_standalone}
+    -DWITH_RADOSGW_DBSTORE:BOOL=OFF \
+    -DWITH_RADOSGW_POSIX:BOOL=OFF \
 %endif
 %if 0%{without ceph_test_package}
     -DWITH_TESTS:BOOL=OFF \
@@ -1299,6 +1341,9 @@ cmake \
 %if %{with sccache}
     -DWITH_SCCACHE=ON \
 %endif
+%if 0%{with ccache}
+    -DWITH_CCACHE:BOOL=ON \
+%endif
 %if 0%{with pypkg}
     -DWITH_PYPKG:BOOL=ON \
 %endif
@@ -1309,10 +1354,14 @@ cat ./CMakeFiles/CMakeOutput.log
 cat ./CMakeFiles/CMakeError.log
 %endif
 
+%if 0%{with ninja}
+ninja %{?_smp_mflags}
+%else
 %if 0%{?suse_version}
 make %{_smp_mflags}
 %else
 %make_build
+%endif
 %endif
 
 popd
@@ -1332,7 +1381,11 @@ popd
 %install
 
 pushd %{_vpath_builddir}
+%if 0%{with ninja}
+DESTDIR=%{buildroot} cmake --install .
+%else
 %make_install
+%endif
 # we have dropped sysvinit bits
 rm -f %{buildroot}/%{_sysconfdir}/init.d/ceph
 popd
@@ -1683,8 +1736,10 @@ if [ $1 -ge 1 ] ; then
   fi
 fi
 
+%if 0%{with nvmeof_monitor_client}
 %files mon-client-nvmeof
 %{_bindir}/ceph-nvmeof-monitor-client
+%endif
 
 %files fuse
 %{_bindir}/ceph-fuse
@@ -1876,6 +1931,7 @@ if [ $1 -ge 1 ] ; then
   fi
 fi
 
+%if 0%{with rgw_standalone}
 %files rgw-standalone
 %dir %{_docdir}/ceph
 %doc %{_docdir}/ceph/sample.ceph.conf
@@ -1891,6 +1947,7 @@ fi
 %post rgw-standalone -p /sbin/ldconfig
 
 %postun rgw-standalone -p /sbin/ldconfig
+%endif
 
 %files osd
 %{_bindir}/ceph-clsinfo

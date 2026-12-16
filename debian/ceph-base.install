@@ -1,5 +1,7 @@
+#! /usr/bin/dh-exec
+
 etc/init.d/ceph
-usr/bin/ceph-debugpack
+<!pkg.bareceph.lean> usr/bin/ceph-debugpack
 usr/bin/ceph-run
 usr/bin/crushtool
 usr/bin/monmaptool
@@ -13,7 +15,7 @@ usr/lib/rados-classes/*
 usr/sbin/ceph-create-keys
 usr/share/doc/ceph/sample.ceph.conf
 usr/share/man/man8/ceph-create-keys.8
-usr/share/man/man8/ceph-debugpack.8
+<!pkg.bareceph.lean> usr/share/man/man8/ceph-debugpack.8
 usr/share/man/man8/ceph-run.8
 usr/share/man/man8/crushtool.8
 usr/share/man/man8/monmaptool.8

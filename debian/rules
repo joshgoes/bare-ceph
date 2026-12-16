@@ -43,15 +43,60 @@ else
   extraopts += -DWITH_RADOSGW_FDB=OFF
 endif
 
-extraopts += -DWITH_JAEGER=ON
-extraopts += -DWITH_SYSTEM_JERASURE=ON
-extraopts += -DWITH_SYSTEM_UTF8PROC=ON
-extraopts += -DWITH_OCF=ON -DWITH_LTTNG=ON
-extraopts += -DWITH_PYTHON3=3
-extraopts += -DWITH_CEPHFS_JAVA=ON
-extraopts += -DWITH_CEPHFS_SHELL=ON
-extraopts += -DWITH_SYSTEMD=ON -DCEPH_SYSTEMD_ENV_DIR=/etc/default
-extraopts += -DWITH_RBD_SSD_CACHE=ON
+ifneq (,$(filter pkg.bareceph.lean,$(DEB_BUILD_PROFILES)))
+  extraopts += -DCMAKE_BUILD_TYPE=Release
+  extraopts += -DCMAKE_LINKER_TYPE=LLD
+  extraopts += -DWITH_CCACHE=ON
+  extraopts += -DNINJA_MAX_LINK_JOBS=1
+  extraopts += -DWITH_TESTS=OFF
+  extraopts += -DWITH_CATCH2=OFF
+  extraopts += -DWITH_JAEGER=OFF
+  extraopts += -DWITH_OCF=OFF
+  extraopts += -DWITH_CEPHFS_JAVA=OFF
+  extraopts += -DWITH_CEPHFS_SHELL=OFF
+  extraopts += -DWITH_RDMA=OFF
+  extraopts += -DWITH_RBD_SSD_CACHE=OFF
+  extraopts += -DWITH_RADOSGW_AMQP_ENDPOINT=OFF
+  extraopts += -DWITH_RADOSGW_KAFKA_ENDPOINT=OFF
+  extraopts += -DWITH_RADOSGW_DBSTORE=OFF
+  extraopts += -DWITH_RADOSGW_POSIX=OFF
+  extraopts += -DWITH_RADOSGW_D4N=OFF
+  extraopts += -DWITH_RADOSGW_LUA_PACKAGES=OFF
+  extraopts += -DWITH_RADOSGW_SELECT_PARQUET=OFF
+  extraopts += -DWITH_RADOSGW_ARROW_FLIGHT=OFF
+  extraopts += -DWITH_RADOSGW_LANCEDB=OFF
+  extraopts += -DWITH_NVMEOF_GATEWAY_MONITOR_CLIENT=OFF
+  extraopts += -DWITH_QATLIB=OFF
+  extraopts += -DWITH_QATZIP=OFF
+  extraopts += -DWITH_SPDK=OFF
+  extraopts += -DWITH_BREAKPAD=OFF
+  extraopts += -DWITH_DPDK=OFF
+  extraopts += -DWITH_LTTNG=ON
+  extraopts += -DWITH_BABELTRACE=ON
+  extraopts += -DWITH_MANPAGE=ON
+  extraopts += -DWITH_SYSTEM_BOOST=OFF
+  extraopts += -DWITH_SYSTEM_ROCKSDB=OFF
+  extraopts += -DWITH_SYSTEM_FMT=OFF
+  extraopts += -DWITH_SYSTEM_ZSTD=ON
+  extraopts += -DWITH_SYSTEM_LIBURING=ON
+  extraopts += -DWITH_SYSTEM_JERASURE=ON
+  extraopts += -DWITH_SYSTEM_UTF8PROC=ON
+  extraopts += -DWITH_PYTHON3=3
+  extraopts += -DWITH_SYSTEMD=ON -DCEPH_SYSTEMD_ENV_DIR=/etc/default
+  DWZ := false
+  DH_WITH_ADDONS := python3
+else
+  extraopts += -DWITH_JAEGER=ON
+  extraopts += -DWITH_SYSTEM_JERASURE=ON
+  extraopts += -DWITH_SYSTEM_UTF8PROC=ON
+  extraopts += -DWITH_OCF=ON -DWITH_LTTNG=ON
+  extraopts += -DWITH_PYTHON3=3
+  extraopts += -DWITH_CEPHFS_JAVA=ON
+  extraopts += -DWITH_CEPHFS_SHELL=ON
+  extraopts += -DWITH_SYSTEMD=ON -DCEPH_SYSTEMD_ENV_DIR=/etc/default
+  extraopts += -DWITH_RBD_SSD_CACHE=ON
+  DH_WITH_ADDONS := javahelper,python3
+endif
 # Debian still targets the x86-64 baseline, so give up the hardware CRC32C.
 extraopts += -DROCKSDB_PORTABLE=ON
 # assumes that ceph is exmpt from multiarch support, so we override the libdir.
@@ -87,7 +132,7 @@ py3_overrides_packages := $(basename $(notdir $(wildcard debian/*.requires)))
 py3_packages := cephfs-shell
 
 %:
-	dh $@ --buildsystem=cmake+ninja --with javahelper,python3 --parallel
+	dh $@ --buildsystem=cmake+ninja --with $(DH_WITH_ADDONS) --parallel
 
 override_dh_auto_configure:
 	env | sort
@@ -128,6 +173,10 @@ override_dh_installsystemd:
 	# Only enable and start systemd targets
 	dh_installsystemd --no-stop-on-upgrade --no-restart-after-upgrade -Xceph-mon.service -Xceph-osd.service -X ceph-mds.service
 
+ifneq (,$(filter pkg.bareceph.lean,$(DEB_BUILD_PROFILES)))
+override_dh_strip:
+	dh_strip
+else
 override_dh_strip:
 	dh_strip -pceph-mds --dbg-package=ceph-mds-dbg
 	dh_strip -pceph-fuse --dbg-package=ceph-fuse-dbg
@@ -157,6 +206,7 @@ override_dh_strip:
 	dh_strip -ppython3-rbd --dbg-package=python3-rbd-dbg
 	dh_strip -ppython3-rgw --dbg-package=python3-rgw-dbg
 	dh_strip -ppython3-cephfs --dbg-package=python3-cephfs-dbg
+endif
 
 override_dh_shlibdeps:
 	dh_shlibdeps -a --exclude=erasure-code --exclude=rados-classes --exclude=compressor --exclude=ceph_crypto
@@ -167,14 +217,15 @@ override_dh_gencontrol:
 	dh_gencontrol --remaining-packages
 
 override_dh_python3:
-	@for binding in $(py3_bindings); do \
-	  dh_python3 -p python3-$$binding;  \
-	done
-	@for pkg in $(py3_overrides_packages); do               \
-	  dh_python3 -p $$pkg --requires=debian/$$pkg.requires; \
-	done
-	@for pkg in $(py3_packages); do \
-	  dh_python3 -p $$pkg;          \
+	@BUILT_PKGS="$$(dh_listpackages)"; \
+	for binding in $(py3_bindings); do \
+	  echo "$$BUILT_PKGS" | grep -qx "python3-$$binding" && dh_python3 -p python3-$$binding || true; \
+	done; \
+	for pkg in $(py3_overrides_packages); do \
+	  echo "$$BUILT_PKGS" | grep -qx "$$pkg" && dh_python3 -p $$pkg --requires=debian/$$pkg.requires || true; \
+	done; \
+	for pkg in $(py3_packages); do \
+	  echo "$$BUILT_PKGS" | grep -qx "$$pkg" && dh_python3 -p $$pkg || true; \
 	done
 	dh_python3 -p ceph-base --shebang=/usr/bin/python3
 	dh_python3 -p ceph-common --shebang=/usr/bin/python3
