@@ -11,13 +11,23 @@ on:
         required: false
         default: ''
         type: string
+      targets:
+        description: 'Build target subset (tag pushes always build all)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - tarballs
+          - debian13
+          - el9
       draft:
         description: 'Create GitHub Release as a draft'
         required: false
         default: false
         type: boolean
       build_type:
-        description: 'CMake build type (RelWithDebInfo preserves debug symbols; best with strip_binaries=false)'
+        description: 'CMake build type for tarballs (RelWithDebInfo preserves debug symbols; best with strip_binaries=false)'
         required: false
         default: 'Release'
         type: choice
@@ -25,7 +35,7 @@ on:
           - Release
           - RelWithDebInfo
       strip_binaries:
-        description: 'Strip debug symbols from runtime binaries and shared libraries'
+        description: 'Strip debug symbols from tarball runtime binaries and shared libraries'
         required: false
         default: true
         type: boolean
@@ -35,7 +45,7 @@ on:
         default: false
         type: boolean
       enable_manpage:
-        description: 'Build and install man pages (WITH_MANPAGE=ON)'
+        description: 'Build and install man pages in tarballs (WITH_MANPAGE=ON; native packages always ship man pages)'
         required: false
         default: false
         type: boolean
@@ -54,8 +64,10 @@ env:
   DEFAULT_ENABLE_RDMA: 'false'
   DEFAULT_ENABLE_MANPAGE: 'false'
   # Extra CPython minor versions to build Cython bindings (rados, rbd, cephfs, rgw)
-  # alongside the runner's system Python 3.12 (built by CMake).
+  # alongside the runner's system Python 3.12 (built by CMake) for tarball releases.
   EXTRA_PYTHON_VERSIONS: '3.11 3.13 3.14'
+  # Per-job ccache cap (6 jobs x 1.5G = 9G, safely under GitHub's 10G repo cache limit)
+  CCACHE_MAX_SIZE: '1.5G'
 
 permissions:
   contents: read
@@ -75,6 +87,9 @@ jobs:
       short_sha: ${{ steps.meta.outputs.short_sha }}
       version_label: ${{ steps.meta.outputs.version_label }}
       release_tag: ${{ steps.meta.outputs.release_tag }}
+      deb_version: ${{ steps.meta.outputs.deb_version }}
+      rpm_version: ${{ steps.meta.outputs.rpm_version }}
+      rpm_release: ${{ steps.meta.outputs.rpm_release }}
       is_tag: ${{ steps.meta.outputs.is_tag }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       is_draft: ${{ steps.meta.outputs.is_draft }}
@@ -82,6 +97,7 @@ jobs:
       strip_binaries: ${{ steps.meta.outputs.strip_binaries }}
       enable_rdma: ${{ steps.meta.outputs.enable_rdma }}
       enable_manpage: ${{ steps.meta.outputs.enable_manpage }}
+      targets: ${{ steps.meta.outputs.targets }}
     steps:
       - name: Checkout target ref
         uses: actions/checkout@v4
@@ -98,17 +114,42 @@ jobs:
           COMMIT_SHA="$(git rev-parse HEAD)"
           SHORT_SHA="$(git rev-parse --short=8 HEAD)"
           TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
+          TS_COMPACT="${TIMESTAMP//-/}"
+          CEPH_BASE_VER="$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)"
+          CEPH_BASE_VER="${CEPH_BASE_VER:-22.0.0}"
 
           if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == refs/tags/* ]]; then
             IS_TAG="true"
             VERSION_LABEL="${GITHUB_REF_NAME}"
             RELEASE_TAG="${GITHUB_REF_NAME}"
+            TARGETS="all"
             # Treat clean vX.Y.Z and fork hotfix vX.Y.Z-bare.N tags as stable releases;
             # any other hyphenated suffix (e.g. -rc1, -beta1, -rc1-bare.1) is a prerelease.
-            if [[ "${VERSION_LABEL}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-bare\.[0-9]+)?$ ]]; then
+            if [[ "${VERSION_LABEL}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-bare\.([0-9]+))?$ ]]; then
               IS_PRERELEASE="false"
+              TAG_VER="${BASH_REMATCH[1]}"
+              BARE_REV="${BASH_REMATCH[3]}"
+              if [[ -n "${BARE_REV}" ]]; then
+                DEB_VERSION="${TAG_VER}+bare.${BARE_REV}-1"
+                RPM_VERSION="${TAG_VER}"
+                RPM_RELEASE="1.bare.${BARE_REV}"
+              else
+                DEB_VERSION="${TAG_VER}-1"
+                RPM_VERSION="${TAG_VER}"
+                RPM_RELEASE="1"
+              fi
             else
               IS_PRERELEASE="true"
+              STRIPPED="${VERSION_LABEL#v}"
+              TAG_VER="${STRIPPED%%-*}"
+              TAG_SUFFIX="${STRIPPED#*-}"
+              TAG_SUFFIX_SAFE="$(echo "${TAG_SUFFIX}" | tr '-' '.')"
+              if [[ ! "${TAG_VER}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+                TAG_VER="${CEPH_BASE_VER}"
+              fi
+              DEB_VERSION="${TAG_VER}~${TAG_SUFFIX_SAFE}-1"
+              RPM_VERSION="${TAG_VER}"
+              RPM_RELEASE="0.1.${TAG_SUFFIX_SAFE}"
             fi
             IS_DRAFT="false"
             BUILD_TYPE="${DEFAULT_BUILD_TYPE}"
@@ -119,12 +160,16 @@ jobs:
             IS_TAG="false"
             VERSION_LABEL="c${SHORT_SHA}-${TIMESTAMP}"
             RELEASE_TAG="${VERSION_LABEL}"
+            TARGETS="${{ inputs.targets }}"
             IS_PRERELEASE="true"
             IS_DRAFT="${{ inputs.draft }}"
             BUILD_TYPE="${{ inputs.build_type }}"
             STRIP_BINARIES="${{ inputs.strip_binaries }}"
             ENABLE_RDMA="${{ inputs.enable_rdma }}"
             ENABLE_MANPAGE="${{ inputs.enable_manpage }}"
+            DEB_VERSION="${CEPH_BASE_VER}~${TS_COMPACT}.c${SHORT_SHA}-1"
+            RPM_VERSION="${CEPH_BASE_VER}"
+            RPM_RELEASE="0.${TS_COMPACT}.c${SHORT_SHA}"
           fi
 
           {
@@ -132,6 +177,9 @@ jobs:
             echo "short_sha=${SHORT_SHA}"
             echo "version_label=${VERSION_LABEL}"
             echo "release_tag=${RELEASE_TAG}"
+            echo "deb_version=${DEB_VERSION}"
+            echo "rpm_version=${RPM_VERSION}"
+            echo "rpm_release=${RPM_RELEASE}"
             echo "is_tag=${IS_TAG}"
             echo "is_prerelease=${IS_PRERELEASE}"
             echo "is_draft=${IS_DRAFT}"
@@ -139,12 +187,16 @@ jobs:
             echo "strip_binaries=${STRIP_BINARIES}"
             echo "enable_rdma=${ENABLE_RDMA}"
             echo "enable_manpage=${ENABLE_MANPAGE}"
+            echo "targets=${TARGETS}"
           } >> "${GITHUB_OUTPUT}"
 
           echo "Resolved release metadata:"
           echo "  commit_sha     = ${COMMIT_SHA}"
           echo "  version_label  = ${VERSION_LABEL}"
           echo "  release_tag    = ${RELEASE_TAG}"
+          echo "  deb_version    = ${DEB_VERSION}"
+          echo "  rpm_version    = ${RPM_VERSION}-${RPM_RELEASE}"
+          echo "  targets        = ${TARGETS}"
           echo "  is_tag         = ${IS_TAG}"
           echo "  is_prerelease  = ${IS_PRERELEASE}"
           echo "  is_draft       = ${IS_DRAFT}"
@@ -154,8 +206,9 @@ jobs:
           echo "  enable_manpage = ${ENABLE_MANPAGE}"
 
   build:
-    name: Build (${{ matrix.arch }})
+    name: Tarballs + Unit & E2E Tests (${{ matrix.arch }})
     needs: prepare
+    if: ${{ needs.prepare.outputs.targets == 'all' || needs.prepare.outputs.targets == 'tarballs' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 350
     permissions:
@@ -207,7 +260,7 @@ jobs:
             src/xxHash
           git submodule update --init --recursive --depth 1 -- src/s3select
 
-      - name: Install Ubuntu 24.04 build dependencies
+      - name: Install Ubuntu 24.04 build & test dependencies
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
@@ -223,11 +276,13 @@ jobs:
             libaio-dev libblkid-dev libc-ares-dev libcap-dev libcap-ng-dev
             libcryptsetup-dev libcurl4-openssl-dev libexpat1-dev
             libfuse-dev libgoogle-perftools-dev
+            libgtest-dev libgmock-dev
             libicu-dev libjerasure-dev libkeyutils-dev
             libldap2-dev liblmdb-dev liblua5.3-dev liblz4-dev libnbd-dev
             libncurses-dev libnl-genl-3-dev libnuma-dev liboath-dev libsnappy-dev
             libsqlite3-dev libssl-dev libsystemd-dev libudev-dev liburing-dev
             libxml2-dev libzstd-dev xfslibs-dev zlib1g-dev uuid-dev uuid-runtime
+            jq socat xmlstarlet iproute2
           )
           if [[ "${TARGET_ARCH}" == "amd64" ]]; then
             PKGS+=(nasm)
@@ -245,11 +300,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
-          key: ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt') }}
+          key: ccache-bare-ceph-tarball-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt') }}
           restore-keys: |
-            ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-
-            ccache-bare-ceph-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-
-            ccache-bare-ceph-${{ matrix.arch }}-
+            ccache-bare-ceph-tarball-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-rdma_${{ needs.prepare.outputs.enable_rdma }}-
+            ccache-bare-ceph-tarball-${{ matrix.arch }}-${{ needs.prepare.outputs.build_type }}-
+            ccache-bare-ceph-tarball-${{ matrix.arch }}-
 
       - name: Configure ccache
         shell: bash
@@ -257,7 +312,7 @@ jobs:
           set -euo pipefail
           mkdir -p ~/.cache/ccache
           ccache --set-config=cache_dir="${HOME}/.cache/ccache"
-          ccache --set-config=max_size=4G
+          ccache --set-config=max_size="${CCACHE_MAX_SIZE}"
           ccache --set-config=compression=true
           ccache --zero-stats
 
@@ -455,7 +510,6 @@ jobs:
           fi
           mkdir -p "${SDK_DIR}/lib"
           if [[ -d "${STAGE_FULL}/usr/local/lib" ]]; then
-            # Copy static archives, pkgconfig metadata, and shared libs / .so symlinks
             (
               cd "${STAGE_FULL}/usr/local"
               find lib \( -name '*.a' -o -name '*.pc' -o -name 'lib*.so*' \) -print0 \
@@ -517,26 +571,432 @@ jobs:
             --sort=name --owner=0 --group=0 --numeric-owner \
             -czf "${SDK_TARBALL}" "${SDK_ROOT_NAME}"
 
+          # Clean staging dirs before running tests to maximize free disk space
+          rm -rf "${STAGE_FULL}" "${PWD}/stage-runtime" "${PWD}/stage-sdk" "${PWD}/stage-py-extra"
           ls -lh "${DIST_DIR}"
+
+      - name: Run 10 core CTest unit tests + 95-test bare-ceph E2E suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reconfigure build/ in-place with WITH_TESTS=ON (reuses all compiled production objects)
+          cmake -B build -DWITH_TESTS=ON -DWITH_SYSTEM_GTEST=ON
+
+          # Compile only the 8 bare-ceph core C++ unit test binaries (skipping 90+ upstream ceph_test_* targets)
+          ninja -C build \
+            unittest_pgstat_monitor \
+            unittest_monstore_purge_mgr \
+            unittest_osd_monitor \
+            unittest_exporter \
+            unittest_mon_pgmap \
+            unittest_mon_health_monitor \
+            unittest_config_map \
+            unittest_config
+
+          # Run all 10 core unit/validation tests
+          ctest --test-dir build --output-on-failure \
+            -R '^(unittest_pgstat_monitor|unittest_monstore_purge_mgr|unittest_osd_monitor|unittest_exporter|unittest_mon_pgmap|unittest_mon_health_monitor|unittest_config_map|unittest_config|validate-options|test_ceph_argparse\.py)$'
+
+          # Run all 95 bare-ceph 4-tier E2E tests against the built release binaries
+          ./qa/standalone/bare-ceph/run_e2e.sh --tier all --build-dir build
 
       - name: Upload build tarballs
         uses: actions/upload-artifact@v4
         with:
-          name: bare-ceph-dist-${{ matrix.arch }}
+          name: bare-ceph-dist-tarballs-${{ matrix.arch }}
+          path: dist/bare-ceph-*.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  build-deb:
+    name: Native DEB (${{ matrix.distro }} / ${{ matrix.arch }})
+    needs: prepare
+    if: ${{ needs.prepare.outputs.targets == 'all' || needs.prepare.outputs.targets == 'debian13' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian13
+            dist_suffix: deb13
+            image: debian:trixie
+            arch: amd64
+            runner: ubuntu-24.04
+          - distro: debian13
+            dist_suffix: deb13
+            image: debian:trixie
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          # Future Debian/Ubuntu targets can be enabled by uncommenting entries below:
+          # - { distro: debian-testing, dist_suffix: debtest, image: debian:testing, arch: amd64, runner: ubuntu-24.04 }
+          # - { distro: debian-testing, dist_suffix: debtest, image: debian:testing, arch: arm64, runner: ubuntu-24.04-arm }
+          # - { distro: ubuntu2404, dist_suffix: ubuntu24.04, image: ubuntu:24.04, arch: amd64, runner: ubuntu-24.04 }
+          # - { distro: ubuntu2404, dist_suffix: ubuntu24.04, image: ubuntu:24.04, arch: arm64, runner: ubuntu-24.04-arm }
+          # - { distro: ubuntu2604, dist_suffix: ubuntu26.04, image: ubuntu:26.04, arch: amd64, runner: ubuntu-24.04 }
+          # - { distro: ubuntu2604, dist_suffix: ubuntu26.04, image: ubuntu:26.04, arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/.ghcup
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          fetch-depth: 1
+
+      - name: Initialize required git submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 -- \
+            src/BLAKE3 \
+            src/crypto/isa-l/isa-l_crypto \
+            src/fmt \
+            src/isa-l \
+            src/libkmip \
+            src/rocksdb \
+            src/xxHash
+          git submodule update --init --recursive --depth 1 -- src/s3select
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-bare-ceph-deb-${{ matrix.distro }}-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt', 'debian/rules', 'debian/control') }}
+          restore-keys: |
+            ccache-bare-ceph-deb-${{ matrix.distro }}-${{ matrix.arch }}-
+
+      - name: Build native .deb packages inside ${{ matrix.image }}
+        shell: bash
+        env:
+          DISTRO: ${{ matrix.distro }}
+          DIST_SUFFIX: ${{ matrix.dist_suffix }}
+          IMAGE: ${{ matrix.image }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          VERSION_LABEL: ${{ needs.prepare.outputs.version_label }}
+          DEB_VERSION: ${{ needs.prepare.outputs.deb_version }}
+          ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.cache/ccache" "${PWD}/pkg-out" "${PWD}/dist"
+
+          docker run --rm \
+            -v "${PWD}:/work" \
+            -v "${HOME}/.cache/ccache:/ccache" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -e CCACHE_DIR=/ccache \
+            -e CCACHE_MAXSIZE="${CCACHE_MAX_SIZE}" \
+            -e CCACHE_COMPRESS=1 \
+            -e DEB_VERSION="${DEB_VERSION}" \
+            -e DIST_SUFFIX="${DIST_SUFFIX}" \
+            -e VERSION_LABEL="${VERSION_LABEL}" \
+            -e ENABLE_RDMA="${ENABLE_RDMA}" \
+            "${IMAGE}" bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential devscripts equivs debhelper dh-exec dh-python dpkg-dev \
+                cmake ninja-build ccache lld git ca-certificates
+
+              # Copy source to an isolated build tree so dpkg-buildpackage outputs into /build
+              mkdir -p /build/src
+              cp -a /work/. /build/src/
+              cd /build/src
+
+              # Install exact Build-Depends for the pkg.bareceph.lean profile
+              apt-get build-dep -y -P pkg.bareceph.lean .
+              if [[ "${ENABLE_RDMA}" == "true" ]]; then
+                apt-get install -y --no-install-recommends libibverbs-dev librdmacm-dev
+              fi
+              apt-get clean
+
+              # Stamp debian/changelog with the release version
+              FULL_DEB_VER="${DEB_VERSION}~${DIST_SUFFIX}"
+              export DEBEMAIL="bare-ceph-ci@users.noreply.github.com"
+              export DEBFULLNAME="bare-ceph Release CI"
+              dch --force-bad-version --newversion "${FULL_DEB_VER}" --distribution unstable \
+                "bare-ceph release ${VERSION_LABEL}"
+
+              EXTRA_CMAKE="-DENABLE_GIT_VERSION=ON"
+              if [[ "${ENABLE_RDMA}" == "true" ]]; then
+                EXTRA_CMAKE="${EXTRA_CMAKE} -DWITH_RDMA=ON"
+              fi
+
+              ccache --zero-stats
+              NPROC="$(nproc)"
+              DEB_BUILD_PROFILES="pkg.bareceph.lean nocheck" \
+              DEB_BUILD_OPTIONS="nocheck noddebs parallel=${NPROC}" \
+              CEPH_EXTRA_CMAKE_ARGS="${EXTRA_CMAKE}" \
+                dpkg-buildpackage -b -us -uc -j"${NPROC}" -Ppkg.bareceph.lean
+              ccache --show-stats
+
+              # Collect built .deb files
+              cp -v /build/*.deb /work/pkg-out/
+            '
+
+          # Verify core .deb packages exist and no mgr/cephadm/test packages were produced
+          for pkg in ceph-mon ceph-osd ceph-osd-classic ceph-common ceph-base ceph-mds radosgw ceph-exporter ceph-volume python3-rados librados2; do
+            if ! compgen -G "${PWD}/pkg-out/${pkg}_*.deb" >/dev/null; then
+              echo "ERROR: expected .deb package missing: ${pkg}" >&2
+              exit 1
+            fi
+          done
+          for forbidden in ceph-mgr cephadm ceph-crash ceph-test; do
+            if compgen -G "${PWD}/pkg-out/${forbidden}_*.deb" >/dev/null; then
+              echo "ERROR: forbidden .deb package produced: ${forbidden}" >&2
+              exit 1
+            fi
+          done
+
+          BUNDLE_ROOT="bare-ceph-${VERSION_LABEL}-deb-${DISTRO}-${TARGET_ARCH}"
+          mkdir -p "${PWD}/stage-bundle/${BUNDLE_ROOT}"
+          cp -a "${PWD}/pkg-out/"*.deb "${PWD}/stage-bundle/${BUNDLE_ROOT}/"
+          (
+            cd "${PWD}/stage-bundle/${BUNDLE_ROOT}"
+            LC_ALL=C sha256sum *.deb | sort -k2 > SHA256SUMS
+          )
+          tar -C "${PWD}/stage-bundle" \
+            --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "${PWD}/dist/${BUNDLE_ROOT}.tar.gz" "${BUNDLE_ROOT}"
+          ls -lh "${PWD}/dist/${BUNDLE_ROOT}.tar.gz"
+
+      - name: Upload DEB package bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bare-ceph-dist-deb-${{ matrix.distro }}-${{ matrix.arch }}
+          path: dist/bare-ceph-*.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  build-rpm:
+    name: Native RPM (${{ matrix.distro }} / ${{ matrix.arch }})
+    needs: prepare
+    if: ${{ needs.prepare.outputs.targets == 'all' || needs.prepare.outputs.targets == 'el9' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: el9
+            image: rockylinux/rockylinux:9
+            gts_version: '13'
+            arch: amd64
+            runner: ubuntu-24.04
+          - distro: el9
+            image: rockylinux/rockylinux:9
+            gts_version: '13'
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          # Future Rocky Linux 10 targets can be enabled by uncommenting entries below:
+          # - { distro: el10, image: rockylinux/rockylinux:10, gts_version: '', arch: amd64, runner: ubuntu-24.04 }
+          # - { distro: el10, image: rockylinux/rockylinux:10, gts_version: '', arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - name: Free runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/.ghcup
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          fetch-depth: 1
+
+      - name: Initialize required git submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 -- \
+            src/BLAKE3 \
+            src/crypto/isa-l/isa-l_crypto \
+            src/fmt \
+            src/isa-l \
+            src/libkmip \
+            src/rocksdb \
+            src/xxHash
+          git submodule update --init --recursive --depth 1 -- src/s3select
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-bare-ceph-rpm-${{ matrix.distro }}-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt', 'ceph.spec.in') }}
+          restore-keys: |
+            ccache-bare-ceph-rpm-${{ matrix.distro }}-${{ matrix.arch }}-
+
+      - name: Build native .rpm packages inside ${{ matrix.image }}
+        shell: bash
+        env:
+          DISTRO: ${{ matrix.distro }}
+          IMAGE: ${{ matrix.image }}
+          GTS_VERSION: ${{ matrix.gts_version }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          VERSION_LABEL: ${{ needs.prepare.outputs.version_label }}
+          RPM_VERSION: ${{ needs.prepare.outputs.rpm_version }}
+          RPM_RELEASE: ${{ needs.prepare.outputs.rpm_release }}
+          ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.cache/ccache" "${PWD}/pkg-out" "${PWD}/dist"
+
+          docker run --rm \
+            -v "${PWD}:/work" \
+            -v "${HOME}/.cache/ccache:/ccache" \
+            -e CCACHE_DIR=/ccache \
+            -e CCACHE_MAXSIZE="${CCACHE_MAX_SIZE}" \
+            -e CCACHE_COMPRESS=1 \
+            -e RPM_VERSION="${RPM_VERSION}" \
+            -e RPM_RELEASE="${RPM_RELEASE}" \
+            -e GTS_VERSION="${GTS_VERSION}" \
+            -e ENABLE_RDMA="${ENABLE_RDMA}" \
+            "${IMAGE}" bash -euo pipefail -c '
+              dnf install -y dnf-plugins-core epel-release
+              dnf config-manager --set-enabled crb
+              dnf install -y rpm-build rpmdevtools cmake ninja-build ccache lld git
+
+              TOPDIR="/rpmbuild"
+              TARBALL_BASE="ceph-${RPM_VERSION}"
+              mkdir -p "${TOPDIR}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+
+              sed \
+                -e "s/@PROJECT_VERSION@/${RPM_VERSION}/g" \
+                -e "s/@RPM_RELEASE@/${RPM_RELEASE}/g" \
+                -e "s/@TARBALL_BASENAME@/${TARBALL_BASE}/g" \
+                /work/ceph.spec.in > "${TOPDIR}/SPECS/ceph.spec"
+
+              RPM_FLAGS=(
+                --without ceph_test_package
+                --without jaeger
+                --without lttng
+                --without amqp_endpoint
+                --without kafka_endpoint
+                --without lua_packages
+                --without lancedb
+                --without ocf
+                --without cephfs_java
+                --without cephfs_shell
+                --without crimson
+                --without dwz
+                --without selinux
+                --without system_arrow
+                --without system_qat
+                --without system_rdkafka
+                --without rbd_ssd_cache
+                --without rgw_standalone
+                --without nvmeof_monitor_client
+                --without s3select_parquet
+                --with ninja
+                --with ccache
+              )
+              if [[ "${ENABLE_RDMA}" != "true" ]]; then
+                RPM_FLAGS+=(--without rdma)
+              fi
+
+              # Install exact BuildRequires matching the enabled/disabled bcond set
+              rpmspec -q --buildrequires "${RPM_FLAGS[@]}" "${TOPDIR}/SPECS/ceph.spec" \
+                | sort -u \
+                | xargs -d "\n" dnf install -y --setopt=install_weak_deps=False
+              dnf clean all
+
+              # Copy source tree into BUILD/<tarball_base> and build with --noprep
+              # (avoids wasting time and disk compressing/extracting a giant .tar.bz2;
+              # rpmbuild still checks that Source0 exists and is >= 13 bytes)
+              printf 'bare-ceph-noprep-placeholder-source\n' > "${TOPDIR}/SOURCES/${TARBALL_BASE}.tar.bz2"
+              cp -a /work "${TOPDIR}/BUILD/${TARBALL_BASE}"
+
+              export CEPH_EXTRA_CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Release -DCMAKE_LINKER_TYPE=LLD -DNINJA_MAX_LINK_JOBS=1 -DWITH_SYSTEM_BOOST=OFF -DWITH_SYSTEM_ROCKSDB=OFF -DWITH_SYSTEM_ZSTD=ON -DWITH_SYSTEM_LIBURING=ON -DWITH_RADOSGW_D4N=OFF -DWITH_QATLIB=OFF -DWITH_QATZIP=OFF -DWITH_SPDK=OFF -DWITH_BREAKPAD=OFF -DWITH_DPDK=OFF -DENABLE_GIT_VERSION=ON"
+
+              ccache --zero-stats
+              BUILD_CMD=(
+                rpmbuild -bb --noprep --noclean
+                --define "_topdir ${TOPDIR}"
+                --define "buildsubdir ${TARBALL_BASE}"
+                --define "debug_package %{nil}"
+                --define "_binary_payload w2T0.xzdio"
+                "${RPM_FLAGS[@]}"
+                "${TOPDIR}/SPECS/ceph.spec"
+              )
+              if [[ -n "${GTS_VERSION}" ]]; then
+                source "/opt/rh/gcc-toolset-${GTS_VERSION}/enable"
+              fi
+              "${BUILD_CMD[@]}"
+              ccache --show-stats
+
+              find "${TOPDIR}/RPMS" -type f -name "*.rpm" -exec cp -v {} /work/pkg-out/ \;
+            '
+
+          # Verify core .rpm packages exist and no mgr/cephadm/test packages were produced
+          for pkg in ceph-mon ceph-osd ceph-osd-classic ceph-common ceph-base ceph-mds ceph-radosgw ceph-exporter ceph-volume python3-rados librados2; do
+            if ! compgen -G "${PWD}/pkg-out/${pkg}-[0-9]*.rpm" >/dev/null; then
+              echo "ERROR: expected .rpm package missing: ${pkg}" >&2
+              exit 1
+            fi
+          done
+          for forbidden in ceph-mgr cephadm ceph-crash ceph-test; do
+            if compgen -G "${PWD}/pkg-out/${forbidden}-[0-9]*.rpm" >/dev/null; then
+              echo "ERROR: forbidden .rpm package produced: ${forbidden}" >&2
+              exit 1
+            fi
+          done
+
+          BUNDLE_ROOT="bare-ceph-${VERSION_LABEL}-rpm-${DISTRO}-${TARGET_ARCH}"
+          mkdir -p "${PWD}/stage-bundle/${BUNDLE_ROOT}"
+          cp -a "${PWD}/pkg-out/"*.rpm "${PWD}/stage-bundle/${BUNDLE_ROOT}/"
+          (
+            cd "${PWD}/stage-bundle/${BUNDLE_ROOT}"
+            LC_ALL=C sha256sum *.rpm | sort -k2 > SHA256SUMS
+          )
+          tar -C "${PWD}/stage-bundle" \
+            --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "${PWD}/dist/${BUNDLE_ROOT}.tar.gz" "${BUNDLE_ROOT}"
+          ls -lh "${PWD}/dist/${BUNDLE_ROOT}.tar.gz"
+
+      - name: Upload RPM package bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bare-ceph-dist-rpm-${{ matrix.distro }}-${{ matrix.arch }}
           path: dist/bare-ceph-*.tar.gz
           retention-days: 7
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
-    needs: [prepare, build]
+    needs: [prepare, build, build-deb, build-rpm]
+    if: ${{ !failure() && !cancelled() && (needs.build.result == 'success' || needs.build-deb.result == 'success' || needs.build-rpm.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
-      - name: Download all architecture tarballs
+      - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: bare-ceph-dist-*
@@ -571,6 +1031,7 @@ jobs:
           STRIP_BINARIES: ${{ needs.prepare.outputs.strip_binaries }}
           ENABLE_RDMA: ${{ needs.prepare.outputs.enable_rdma }}
           ENABLE_MANPAGE: ${{ needs.prepare.outputs.enable_manpage }}
+          TARGETS: ${{ needs.prepare.outputs.targets }}
         run: |
           set -euo pipefail
 
@@ -580,18 +1041,21 @@ jobs:
           cat > "${NOTES_FILE}" <<EOF
           ## bare-ceph \`${VERSION_LABEL}\`
 
-          Manager-less, cephadm-free bare-metal Ceph binaries built on Ubuntu 24.04 (\`linux-amd64\` and \`linux-arm64\`).
+          Manager-less, cephadm-free bare-metal Ceph release (\`linux-amd64\` and \`linux-arm64\`).
 
           ### Build Metadata
           - **Commit:** \`${COMMIT_SHA}\`
-          - **Build Type:** \`${BUILD_TYPE}\` (stripped: \`${STRIP_BINARIES}\`)
-          - **Install Prefix / RPATH:** \`/usr/local\` with relative \`\$ORIGIN/../lib:\$ORIGIN/../lib/ceph\`
-          - **Python Bindings:** CPython \`${PYTHON_VERSIONS_LIST}\` (\`rados\`, \`rbd\`, \`cephfs\`, \`rgw\`)
-          - **Optional Features:** \`WITH_RDMA=${ENABLE_RDMA}\`, \`WITH_MANPAGE=${ENABLE_MANPAGE}\`
+          - **Targets:** \`${TARGETS}\`
+          - **Tarball Build Type:** \`${BUILD_TYPE}\` (stripped: \`${STRIP_BINARIES}\`, prefix \`/usr/local\`, relative RPATH \`\$ORIGIN/../lib:\$ORIGIN/../lib/ceph\`)
+          - **Tarball Python Bindings:** CPython \`${PYTHON_VERSIONS_LIST}\` (\`rados\`, \`rbd\`, \`cephfs\`, \`rgw\`)
+          - **Verification Gate:** 10 core CTest unit suites + 95-test 4-tier E2E suite (on tarball builds)
+          - **Optional Features:** \`WITH_RDMA=${ENABLE_RDMA}\`, \`WITH_MANPAGE=${ENABLE_MANPAGE}\` (native packages include man pages)
 
-          ### Release Tarballs
-          - \`bare-ceph-${VERSION_LABEL}-linux-{amd64,arm64}.tar.gz\` — Full runtime tree (\`bin/\`, \`sbin/\`, \`lib/\`, plugins, Python bindings, systemd units, udev rules)
+          ### Release Archives
+          - \`bare-ceph-${VERSION_LABEL}-linux-{amd64,arm64}.tar.gz\` — Portable runtime tree (\`bin/\`, \`sbin/\`, \`lib/\`, plugins, multi-CPython bindings, systemd units, udev rules)
           - \`bare-ceph-${VERSION_LABEL}-sdk-linux-{amd64,arm64}.tar.gz\` — C/C++ development headers (\`include/\`), shared libs, and static \`.a\` archives (e.g., for CGO / custom clients)
+          - \`bare-ceph-${VERSION_LABEL}-deb-debian13-{amd64,arm64}.tar.gz\` — Native Debian 13 (Trixie) \`.deb\` package bundle
+          - \`bare-ceph-${VERSION_LABEL}-rpm-el9-{amd64,arm64}.tar.gz\` — Native Rocky Linux 9 (EL9) \`.rpm\` package bundle
           - \`SHA256SUMS\` — SHA-256 checksums for all release archives
 
           ### Verify Checksums
